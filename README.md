@@ -61,7 +61,8 @@ The repository root is the ROS package, so you clone it straight into a workspac
 On a laptop:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+cd roundabout-right-of-way          # run everything from the repo folder
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 python -m pytest test
 python -m roundabout_row.sim.scenario --minutes 10 --driver random
