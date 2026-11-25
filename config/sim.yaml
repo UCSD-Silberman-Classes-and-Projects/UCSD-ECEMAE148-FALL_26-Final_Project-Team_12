@@ -1,0 +1,14 @@
+# Parameters for sim.launch.py: the simulated car is the example track with a measured t_clear of 2.2 s.
+right_of_way_node:
+  ros__parameters:
+    t_clear: 2.2
+    throttle_per_mps: 0.25
+    max_throttle: 1.0
+    require_enable: false
+
+sim_bridge_node:
+  ros__parameters:
+    exit: left          # right, top or left
+    driver: random      # random or steady
+    human_speed: 1.0
+    throttle_per_mps: 0.25

@@ -1,0 +1,61 @@
+"""Tape detection on synthetic images, and the scenario simulator end to end."""
+import numpy as np
+import pytest
+
+from roundabout_row.core.vision import band_row, image_to_bgr
+from roundabout_row.sim.scenario import Scenario
+
+cv2 = pytest.importorskip("cv2")
+
+ORANGE_LO, ORANGE_HI = (5, 120, 120), (22, 255, 255)
+
+
+def floor_with_band(row0, row1, bgr=(0, 110, 255)):
+    img = np.full((176, 320, 3), 90, np.uint8)              # grey floor
+    img[:, 40:46] = 255                                      # white lane edge on the side
+    img[row0:row1, :] = bgr
+    return img
+
+
+def test_band_row_finds_the_bottom_of_the_tape():
+    assert band_row(floor_with_band(120, 130), ORANGE_LO, ORANGE_HI) == pytest.approx(130 / 176)
+
+
+def test_band_row_ignores_a_floor_without_tape():
+    assert band_row(floor_with_band(0, 0), ORANGE_LO, ORANGE_HI) is None
+
+
+def test_image_decoding_without_cv_bridge():
+    bgr = floor_with_band(10, 20)
+    rgb = bgr[:, :, ::-1].copy()
+    out = image_to_bgr(rgb.tobytes(), 176, 320, 320 * 3, "rgb8")
+    assert np.array_equal(out, bgr)
+    padded = np.zeros((176, 320 * 3 + 8), np.uint8)
+    padded[:, : 320 * 3] = bgr.reshape(176, -1)
+    assert np.array_equal(image_to_bgr(padded.tobytes(), 176, 320, 320 * 3 + 8, "bgr8"), bgr)
+
+
+@pytest.mark.parametrize("exit_name", ["right", "top", "left"])
+def test_random_human_no_collisions(exit_name):
+    sc = Scenario(exit_name, "random", seed=1)
+    sc.run(240)
+    s = sc.summary()
+    assert s["entries"] >= 10
+    assert s["collisions"] == 0 and s["stuck_in_ring"] == 0
+
+
+def test_fast_steady_human_makes_us_wait_but_never_brake():
+    sc = Scenario("left", "steady", human_speed=1.6)
+    sc.run(240)
+    s = sc.summary()
+    assert s["entries"] >= 8 and s["collisions"] == 0 and s["made_human_brake"] == 0
+    assert s["avg_wait_s"] > 1.0
+
+
+def test_a_too_tight_rule_is_caught():
+    from dataclasses import replace
+    sc = Scenario("left", "random", seed=0)
+    sc.ctrl.cfg = replace(sc.ctrl.cfg, t_clear=0.2, margin=0.0)
+    sc.run(900)
+    s = sc.summary()
+    assert s["collisions"] + s["made_human_brake"] > 0

@@ -1,0 +1,6 @@
+# Laptop only (tests, simulator, training). The car needs only what the course image already has.
+numpy
+opencv-python-headless
+scikit-learn
+matplotlib
+pytest

@@ -1,0 +1,61 @@
+# Parameters for the RoboCar. Write numbers with a decimal point where the default has one
+# (ROS 2 refuses an integer for a float parameter). Measure the ring and t_clear on your own track.
+right_of_way_node:
+  ros__parameters:
+    # ---- the track, measured with the car stopped at the yield line (metres, degrees)
+    ring:
+      cx: 1.90            # ring centre, straight ahead of the LiDAR
+      cy: 0.0             # ring centre, to the left of the LiDAR
+      r_in: 0.95          # inner edge of the circulating lane
+      r_out: 1.65         # outer edge of the circulating lane
+      a_entry_deg: 180.0  # where our entry meets the lane, seen from the centre (180 = the side facing us)
+      zone_deg: 25.0      # half-width of the conflict zone
+    # ---- LiDAR mounting (check with: ros2 run roundabout_row ring_check)
+    lidar_yaw_offset_deg: 0.0
+    lidar_clockwise: false
+    lidar_to_front: 0.20  # LiDAR to front bumper
+    # ---- the gap rule
+    t_clear: 1.8          # seconds from standstill at the line until the car is past the conflict zone: MEASURE IT
+    margin: 0.5
+    ok_scans: 3
+    rolling_entry: false
+    # ---- speeds (m/s) and the throttle calibration
+    cruise: 0.8
+    creep: 0.3
+    throttle_per_mps: 0.25   # linear.x per m/s: see "Calibrate the throttle" in the README
+    min_throttle: 0.0
+    max_throttle: 0.4
+    # ---- yield line and exit mark, as image rows from tape_detector_node (0 = top, 1 = bottom)
+    slow_row: 0.60
+    stop_row: 0.85
+    exit_row: 0.70
+    # ---- steering (course convention: positive = right)
+    steering_sign: 1.0
+    kp: 0.8
+    kd: 0.0
+    ring_feedforward: -0.25  # constant left steer on the ring
+    merge_steer: 0.0         # 0 = let the lane follower steer onto the ring
+    exit_steer: 0.6          # right turn at the exit mark
+    exit_turn_time: 1.0
+    # ---- following and distances (m)
+    gap0: 0.35
+    headway: 0.8
+    merge_dist: 1.0
+    exit_run_dist: 1.6
+    front_stop: 0.15
+    # ---- operation
+    require_enable: false    # true: the car only moves while /roundabout/enable is true (hold-to-run)
+    observe_only: false      # true: wait at the line forever and log, for hindsight labels
+    log_csv: ""
+    gap_model_path: ""
+    policy_threshold: 0.7    # from the table tools/train_gap_model.py prints
+
+tape_detector_node:
+  ros__parameters:
+    camera_topic: /camera/color/image_raw
+    yield_hsv_lo: [5, 120, 120]     # orange tape, OpenCV hue 0-179: tune with /roundabout/tape_mask
+    yield_hsv_hi: [22, 255, 255]
+    exit_hsv_lo: [95, 120, 70]      # blue tape
+    exit_hsv_hi: [125, 255, 255]
+    min_fraction: 0.25
+    roi_width: 0.6
