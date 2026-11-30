@@ -8,6 +8,7 @@ from roundabout_row.core import (APPROACH, DONE, EXIT, FOLLOW, MERGE, YIELD, Con
                                  RightOfWayController, Ring, RingTracker, follow_speed, front_clearance,
                                  lead_distance, remaining_angles, scan_to_xy, should_go, zone_busy)
 from roundabout_row.core.hindsight import GapModel, hindsight_labels, train
+from roundabout_row.core.vision import centroid_from_mask
 
 RING = Ring()
 
@@ -148,6 +149,18 @@ def test_follow_speed():
     assert follow_speed(5.0, 0.8) == 0.8
 
 
+def test_centroid_from_mask_returns_line_error_or_none():
+    mask = np.zeros((100, 100), dtype=np.uint8)
+    mask[55:95, 60:65] = 255
+
+    assert centroid_from_mask(mask, camera_centerline=0.5, crop_width=1.0,
+                              roi_top=0.5, roi_bottom=0.95,
+                              min_row_pixels=3, min_valid_rows=5) == pytest.approx(0.24)
+    assert centroid_from_mask(np.zeros_like(mask), camera_centerline=0.5,
+                              crop_width=1.0, roi_top=0.5, roi_bottom=0.95,
+                              min_row_pixels=3, min_valid_rows=5) is None
+
+
 @pytest.mark.parametrize(("state", "expected"), [
     (APPROACH, 0.1),
     (MERGE, 0.1),
@@ -165,6 +178,36 @@ def test_stage_specific_centroid_targets(state, expected):
     cmd = ctrl.step(Perception(t=2.0, centroid=0.0))
 
     assert cmd.steering == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (APPROACH, -0.2),
+    (MERGE, -0.2),
+    (FOLLOW, 0.3),
+    (EXIT, -0.2),
+])
+def test_controller_selects_centroid_by_state(state, expected):
+    cfg = ControllerConfig(kp=1.0, kd=0.0, ring_feedforward=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = state
+    ctrl.m.state_t = 0.0
+
+    cmd = ctrl.step(Perception(t=2.0, entry_exit_centroid=-0.2, ring_centroid=0.3))
+
+    assert cmd.steering == pytest.approx(expected)
+
+
+def test_stops_if_the_active_color_line_is_missing():
+    ctrl = RightOfWayController(ControllerConfig(), RING)
+    ctrl.m.state = FOLLOW
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+    ctrl.m.speed = 0.5
+
+    cmd = ctrl.step(Perception(t=0.1, entry_exit_centroid=-0.2, ring_centroid=None))
+
+    assert cmd.speed < 0.5
+    assert cmd.stopped_by == "steering line not detected"
 
 
 # ---------------------------------------------------------------- state machine

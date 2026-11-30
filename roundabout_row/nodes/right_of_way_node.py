@@ -2,7 +2,8 @@
 
 Subscribes
   /scan                    sensor_msgs/LaserScan   LD06 LiDAR
-  /centroid                std_msgs/Float32        lane error from the course's lane_detection_node
+  /roundabout/centroid/entry_exit std_msgs/Float32 entry/exit-line error from centroid_detector_node
+  /roundabout/centroid/ring std_msgs/Float32        roundabout-line error from centroid_detector_node
   /roundabout/yield_line   std_msgs/Float32        image row of the yield line, -1 if not seen (tape_detector_node)
   /roundabout/exit_mark    std_msgs/Float32        image row of the exit mark, -1 if not seen
   /roundabout/enable       std_msgs/Bool           hold-to-run button (only if require_enable is true)
@@ -19,6 +20,7 @@ from __future__ import annotations
 import csv
 import math
 from dataclasses import fields
+from typing import Optional
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -32,7 +34,8 @@ from ..core.hindsight import GapModel
 
 IO_DEFAULTS = {
     "scan_topic": "/scan",
-    "centroid_topic": "/centroid",
+    "entry_exit_centroid_topic": "/roundabout/centroid/entry_exit",
+    "ring_centroid_topic": "/roundabout/centroid/ring",
     "cmd_topic": "/cmd_vel",
     "yield_topic": "/roundabout/yield_line",
     "exit_topic": "/roundabout/exit_mark",
@@ -75,8 +78,11 @@ class RightOfWayNode(Node):
         self.get_logger().info(f"ring {ring}, t_clear {cfg.t_clear} s, margin {cfg.margin} s, "
                                f"gap model {'on' if model else 'off'}, observe_only {cfg.observe_only}")
 
-        self.scan_xy, self.centroid, self.yield_line, self.exit_mark = None, None, None, None
-        self.stamp = {"centroid": -1e9, "yield": -1e9, "exit": -1e9, "enable": -1e9}
+        self.scan_xy = None
+        self.entry_exit_centroid, self.ring_centroid = None, None
+        self.yield_line, self.exit_mark = None, None
+        self.stamp = {"entry_exit_centroid": -1e9, "ring_centroid": -1e9,
+                      "yield": -1e9, "exit": -1e9, "enable": -1e9}
         self.enabled = False
         self.last_state = None
         self.csv = None
@@ -86,7 +92,9 @@ class RightOfWayNode(Node):
             self.csv.writerow(["t", "state", "phi", "omega", "speed", "gap_s", "zone_busy", "go"])
 
         self.create_subscription(LaserScan, self.io["scan_topic"], self.on_scan, qos_profile_sensor_data)
-        self.create_subscription(Float32, self.io["centroid_topic"], self.on_centroid, 10)
+        self.create_subscription(Float32, self.io["entry_exit_centroid_topic"],
+                                 self.on_entry_exit_centroid, 10)
+        self.create_subscription(Float32, self.io["ring_centroid_topic"], self.on_ring_centroid, 10)
         self.create_subscription(Float32, self.io["yield_topic"], self.on_yield, 10)
         self.create_subscription(Float32, self.io["exit_topic"], self.on_exit, 10)
         self.create_subscription(Bool, self.io["enable_topic"], self.on_enable, 10)
@@ -106,8 +114,22 @@ class RightOfWayNode(Node):
                                   math.radians(self.io["lidar_yaw_offset_deg"]), self.io["lidar_clockwise"],
                                   max(msg.range_min, 0.05), msg.range_max if msg.range_max > 0 else 12.0)
 
-    def on_centroid(self, msg: Float32) -> None:
-        self.centroid, self.stamp["centroid"] = float(msg.data), self.now()
+    def centroid_value(self, data: float, topic: str) -> Optional[float]:
+        value = float(data)
+        if math.isnan(value):
+            return None
+        if not math.isfinite(value) or not -1.0 <= value <= 1.0:
+            self.get_logger().warning(f"ignoring invalid {topic} value {value}", throttle_duration_sec=5.0)
+            return None
+        return value
+
+    def on_entry_exit_centroid(self, msg: Float32) -> None:
+        self.entry_exit_centroid = self.centroid_value(msg.data, "entry/exit centroid")
+        self.stamp["entry_exit_centroid"] = self.now()
+
+    def on_ring_centroid(self, msg: Float32) -> None:
+        self.ring_centroid = self.centroid_value(msg.data, "ring centroid")
+        self.stamp["ring_centroid"] = self.now()
 
     def on_yield(self, msg: Float32) -> None:
         self.yield_line, self.stamp["yield"] = (float(msg.data) if msg.data >= 0 else None), self.now()
@@ -129,7 +151,10 @@ class RightOfWayNode(Node):
         t = self.now()
         scan, self.scan_xy = self.scan_xy, None
         enabled = (not self.io["require_enable"]) or bool(self.fresh("enable", self.enabled))
-        cmd = self.ctrl.step(Perception(t=t, scan_xy=scan, centroid=self.fresh("centroid", self.centroid),
+        cmd = self.ctrl.step(Perception(t=t, scan_xy=scan,
+                                        entry_exit_centroid=self.fresh("entry_exit_centroid",
+                                                                      self.entry_exit_centroid),
+                                        ring_centroid=self.fresh("ring_centroid", self.ring_centroid),
                                         yield_line=self.fresh("yield", self.yield_line),
                                         exit_mark=self.fresh("exit", self.exit_mark), enabled=enabled))
         twist = Twist()

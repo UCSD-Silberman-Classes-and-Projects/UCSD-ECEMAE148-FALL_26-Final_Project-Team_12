@@ -7,10 +7,10 @@ This is the code for MAE/ECE 148 Team 12: a ROS 2 package for the course RoboCar
 ## How it works
 
 The car runs five steps: APPROACH, YIELD, MERGE, FOLLOW, EXIT.
-The course's lane detector publishes a `/centroid` error. This package uses it to steer and decides the speed.
+This package detects separate colored steering lines for the entry/exit road and roundabout, steers from the active line, and decides the speed.
 
 ```
-camera ──> lane_detection_node (course) ──/centroid──────────────┐
+camera ──> centroid_detector_node ──/roundabout/centroid/*───────┐
 camera ──> tape_detector_node ──/roundabout/yield_line, exit_mark┤
 LD06 LiDAR ──/scan───────────────────────────────────────────────┤
                                                                  v
@@ -44,7 +44,7 @@ A learned go / wait model can be added, but it can only veto a go, never force o
 | Path | What |
 |---|---|
 | `roundabout_row/core/` | The decision logic, pure Python + numpy, no ROS: ring geometry, tracker, gap rule, following, state machine, hindsight labels, tape detection |
-| `roundabout_row/nodes/` | ROS 2 nodes: `right_of_way_node`, `tape_detector_node`, `ring_check`, `sim_bridge_node` |
+| `roundabout_row/nodes/` | ROS 2 nodes: `right_of_way_node`, `centroid_detector_node`, `tape_detector_node`, `ring_check`, `sim_bridge_node` |
 | `roundabout_row/sim/` | The scenario simulator: example track, one human-driven car, ray-cast LiDAR |
 | `launch/` | `roundabout.launch.py` for the car, `sim.launch.py` for the simulator over ROS |
 | `config/` | `roundabout.yaml` (your track and car), `sim.yaml` |
@@ -91,11 +91,12 @@ git clone https://github.com/yeylucas/roundabout-right-of-way.git roundabout_row
 cd ~/ros2_ws && colcon build --packages-select roundabout_row && source install/setup.bash
 ```
 
-### 2. Start the course nodes, without lane guidance
+### 2. Start the course hardware nodes
 
-Run the course's camera, LD06 LiDAR, `lane_detection_node` and `vesc_twist_node` as you did in the labs.
-Turn `lane_guidance_node` off in the course node config, because it also publishes `/cmd_vel`.
-This package expects the topic names found in the course's 2023 packages: `/camera/color/image_raw`, `/scan`, `/centroid` and `/cmd_vel`.
+Run the course's camera, LD06 LiDAR and `vesc_twist_node` as you did in the labs.
+This package supplies its own dual-color centroid detector, so the course's `lane_detection_node` is not needed.
+Keep `lane_guidance_node` off because it also publishes `/cmd_vel`.
+This package expects `/camera/color/image_raw`, `/scan` and `/cmd_vel`.
 Check them on your car with `ros2 topic list`, and change the `*_topic` parameters if yours differ.
 
 ### 3. Start this package
@@ -139,16 +140,26 @@ Do these in order. Each takes a few minutes.
    Time from standstill until the rear bumper is past the far edge of the conflict zone, take the slowest, and set it as `t_clear`.
    Keep `margin` at 0.5 s to begin with.
 
-6. **Steering.**
+6. **Steering-line colors.**
+   The example configuration uses green for the entry/exit steering line and magenta for the roundabout line.
+   The yield marker is orange and the exit marker is blue; keep all four colors distinct.
+   Tune `entry_exit_hsv_lo/hi` and `ring_hsv_lo/hi` in the `centroid_detector_node` section of `roundabout.yaml`.
+   View `/roundabout/centroid_mask/entry_exit` and `/roundabout/centroid_mask/ring` in rqt to verify each mask
+   selects only its intended line. The detector publishes both centroids continuously; the controller selects
+   entry/exit in APPROACH, MERGE and EXIT, and the ring line in FOLLOW. If the selected line is missing while
+   driving, the controller slows to a stop instead of continuing on a stale steering value. Tune `merge_dist`
+   so the MERGE-to-FOLLOW switch happens where the roundabout line becomes the intended target.
+
+7. **Steering.**
    If the car steers the wrong way, set `steering_sign: -1.0`.
    Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
    Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit.
    The `*_centroid_target` values set the line's desired horizontal image error by stage.
-   The lane detector reports a positive error when the line appears right of image centre, so a negative target
+   The centroid detector reports a positive error when the line appears right of image centre, so a negative target
    keeps the car to the line's right. Start with a small negative target for APPROACH, MERGE and EXIT, and `0.0`
    for FOLLOW; tune these values on your track. EXIT uses `exit_steer` during its timed turn, then follows this target.
 
-7. **Hold-to-run (recommended).**
+8. **Hold-to-run (recommended).**
    Set `require_enable: true` and keep this running on a laptop on the same network while the car drives:
    `ros2 topic pub -r 10 /roundabout/enable std_msgs/msg/Bool "{data: true}"`.
    Press Ctrl-C and the car stops within half a second.
@@ -158,8 +169,11 @@ Do these in order. Each takes a few minutes.
 | Topic | Type | Direction | Meaning |
 |---|---|---|---|
 | `/scan` | `sensor_msgs/LaserScan` | in | LD06 LiDAR |
-| `/centroid` | `std_msgs/Float32` | in | Lane error from the course's `lane_detection_node`, -1 to 1 |
-| `/camera/color/image_raw` | `sensor_msgs/Image` | in | Camera, read by `tape_detector_node` |
+| `/roundabout/centroid/entry_exit` | `std_msgs/Float32` | internal | Entry/exit line error, -1 to 1; NaN means not detected |
+| `/roundabout/centroid/ring` | `std_msgs/Float32` | internal | Roundabout line error, -1 to 1; NaN means not detected |
+| `/roundabout/centroid_mask/entry_exit` | `sensor_msgs/Image` | internal | Entry/exit color threshold mask for calibration |
+| `/roundabout/centroid_mask/ring` | `sensor_msgs/Image` | internal | Roundabout color threshold mask for calibration |
+| `/camera/color/image_raw` | `sensor_msgs/Image` | in | Camera, read by both image detectors |
 | `/roundabout/yield_line` | `std_msgs/Float32` | internal | Image row of the yield line (0 top, 1 bottom), -1 if not seen |
 | `/roundabout/exit_mark` | `std_msgs/Float32` | internal | Same, for the exit mark |
 | `/roundabout/enable` | `std_msgs/Bool` | in | Hold-to-run, when `require_enable` is true |

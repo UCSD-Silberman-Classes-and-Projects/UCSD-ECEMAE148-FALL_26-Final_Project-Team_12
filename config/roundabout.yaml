@@ -54,6 +54,25 @@ right_of_way_node:
     gap_model_path: ""
     policy_threshold: 0.7    # from the table tools/train_gap_model.py prints
 
+centroid_detector_node:
+  ros__parameters:
+    camera_topic: /camera/color/image_raw
+    entry_exit_centroid_topic: /roundabout/centroid/entry_exit
+    ring_centroid_topic: /roundabout/centroid/ring
+    # Example colors: green for entry/exit, magenta for the roundabout.
+    # OpenCV HSV hue is 0-179; tune these ranges to your actual track.
+    entry_exit_hsv_lo: [40, 100, 70]
+    entry_exit_hsv_hi: [85, 255, 255]
+    ring_hsv_lo: [140, 100, 70]
+    ring_hsv_hi: [170, 255, 255]
+    camera_centerline: 0.55
+    crop_width: 0.7
+    roi_top: 0.5
+    roi_bottom: 0.9
+    min_row_pixels: 3
+    min_valid_rows: 5
+    mask_every_n: 10
+
 tape_detector_node:
   ros__parameters:
     camera_topic: /camera/color/image_raw
