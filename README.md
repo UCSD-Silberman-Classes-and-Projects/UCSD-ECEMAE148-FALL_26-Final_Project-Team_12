@@ -7,9 +7,7 @@ This is the code for MAE/ECE 148 Team 12: a ROS 2 package for the course RoboCar
 ## How it works
 
 The car runs five steps: APPROACH, YIELD, MERGE, FOLLOW, EXIT.
-Steering and speed are separate.
-The course's lane detector always steers.
-This package decides the speed.
+The course's lane detector publishes a `/centroid` error. This package uses it to steer and decides the speed.
 
 ```
 camera ──> lane_detection_node (course) ──/centroid──────────────┐
@@ -143,8 +141,12 @@ Do these in order. Each takes a few minutes.
 
 6. **Steering.**
    If the car steers the wrong way, set `steering_sign: -1.0`.
-   On the ring it should hold the lane centre; if it drifts outward, make `ring_feedforward` more negative (left).
+   Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
    Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit.
+   The `*_centroid_target` values set the line's desired horizontal image error by stage.
+   The lane detector reports a positive error when the line appears right of image centre, so a negative target
+   keeps the car to the line's right. Start with a small negative target for APPROACH, MERGE and EXIT, and `0.0`
+   for FOLLOW; tune these values on your track. EXIT uses `exit_steer` during its timed turn, then follows this target.
 
 7. **Hold-to-run (recommended).**
    Set `require_enable: true` and keep this running on a laptop on the same network while the car drives:

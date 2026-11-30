@@ -33,7 +33,11 @@ right_of_way_node:
     steering_sign: 1.0
     kp: 0.8
     kd: 0.0
-    ring_feedforward: -0.25  # constant left steer on the ring
+    approach_centroid_target: -0.10  # negative: keep the detected line left of image centre
+    merge_centroid_target: -0.10
+    ring_centroid_target: 0.0        # track the line itself while circulating
+    exit_centroid_target: -0.10      # applies after the timed exit steering turn
+    ring_feedforward: 0.0     # zero to track the line itself; add bias only after track testing
     merge_steer: 0.0         # 0 = let the lane follower steer onto the ring
     exit_steer: 0.6          # right turn at the exit mark
     exit_turn_time: 1.0

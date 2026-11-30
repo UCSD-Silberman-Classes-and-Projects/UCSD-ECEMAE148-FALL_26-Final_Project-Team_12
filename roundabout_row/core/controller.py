@@ -40,6 +40,10 @@ class ControllerConfig:
     # lane following (course convention: positive steering = right)
     kp: float = 0.8
     kd: float = 0.0
+    approach_centroid_target: float = 0.0
+    merge_centroid_target: float = 0.0
+    ring_centroid_target: float = 0.0
+    exit_centroid_target: float = 0.0
     ring_feedforward: float = -0.25   # constant left steer on the counter-clockwise ring
     # following
     gap0: float = 0.35
@@ -132,12 +136,14 @@ class RightOfWayController:
             return m.go_t is not None and t - m.go_t < self.cfg.commit_time   # can still abort
         return self.cfg.rolling_entry and m.state == APPROACH
 
-    def _lane_steer(self, p: Perception, dt: float, feedforward: float) -> float:
+    def _lane_steer(self, p: Perception, dt: float, feedforward: float,
+                    centroid_target: float) -> float:
         if p.centroid is None:
             return self.m.steer
         de = 0.0 if self.m.err_prev is None or dt <= 0 else (p.centroid - self.m.err_prev) / dt
         self.m.err_prev = p.centroid
-        return float(np.clip(self.cfg.kp * p.centroid + self.cfg.kd * de + feedforward, -1.0, 1.0))
+        return float(np.clip(self.cfg.kp * (p.centroid - centroid_target) + self.cfg.kd * de
+                             + feedforward, -1.0, 1.0))
 
     def _decide(self) -> bool:
         cfg, est = self.cfg, self.m.est
@@ -219,7 +225,13 @@ class RightOfWayController:
         else:
             if m.state == FOLLOW:
                 steer_ff = cfg.ring_feedforward
-            steer = self._lane_steer(p, dt, steer_ff)
+            centroid_target = {
+                APPROACH: cfg.approach_centroid_target,
+                MERGE: cfg.merge_centroid_target,
+                FOLLOW: cfg.ring_centroid_target,
+                EXIT: cfg.exit_centroid_target,
+            }.get(m.state, 0.0)
+            steer = self._lane_steer(p, dt, steer_ff, centroid_target)
         m.steer = steer
 
         # 5. safety overrides

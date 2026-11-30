@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from roundabout_row.core import (DONE, EXIT, FOLLOW, MERGE, YIELD, ControllerConfig, Perception,
+from roundabout_row.core import (APPROACH, DONE, EXIT, FOLLOW, MERGE, YIELD, ControllerConfig, Perception,
                                  RightOfWayController, Ring, RingTracker, follow_speed, front_clearance,
                                  lead_distance, remaining_angles, scan_to_xy, should_go, zone_busy)
 from roundabout_row.core.hindsight import GapModel, hindsight_labels, train
@@ -146,6 +146,25 @@ def test_follow_speed():
     assert follow_speed(0.2, 0.8) == 0.0
     assert follow_speed(0.35 + 0.4, 0.8, headway=0.8) == pytest.approx(0.5)
     assert follow_speed(5.0, 0.8) == 0.8
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (APPROACH, 0.1),
+    (MERGE, 0.1),
+    (FOLLOW, 0.0),
+    (EXIT, 0.1),
+])
+def test_stage_specific_centroid_targets(state, expected):
+    cfg = ControllerConfig(kp=1.0, kd=0.0, ring_feedforward=0.0,
+                           approach_centroid_target=-0.1, merge_centroid_target=-0.1,
+                           ring_centroid_target=0.0, exit_centroid_target=-0.1)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = state
+    ctrl.m.state_t = 0.0
+
+    cmd = ctrl.step(Perception(t=2.0, centroid=0.0))
+
+    assert cmd.steering == pytest.approx(expected)
 
 
 # ---------------------------------------------------------------- state machine
