@@ -6,6 +6,7 @@ which would also publish /cmd_vel.
 
     ros2 launch roundabout_row roundabout.launch.py
     ros2 launch roundabout_row roundabout.launch.py params:=/path/to/my_track.yaml
+    ros2 launch roundabout_row roundabout.launch.py centroid_params:=/path/to/centroid_tuned.yaml
 """
 import os
 
@@ -19,9 +20,12 @@ from launch_ros.actions import Node
 def generate_launch_description():
     default = os.path.join(get_package_share_directory("roundabout_row"), "config", "roundabout.yaml")
     params = LaunchConfiguration("params")
+    centroid_params = LaunchConfiguration("centroid_params")
     return LaunchDescription([
         DeclareLaunchArgument("params", default_value=default),
-        Node(package="roundabout_row", executable="centroid_detector_node", parameters=[params], output="screen"),
+        DeclareLaunchArgument("centroid_params", default_value=params),
+        Node(package="roundabout_row", executable="centroid_detector_node",
+             parameters=[params, centroid_params], output="screen"),
         Node(package="roundabout_row", executable="tape_detector_node", parameters=[params], output="screen"),
         Node(package="roundabout_row", executable="right_of_way_node", parameters=[params], output="screen"),
     ])

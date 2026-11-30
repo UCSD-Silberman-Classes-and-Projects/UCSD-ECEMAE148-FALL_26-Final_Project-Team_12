@@ -149,6 +149,11 @@ Do these in order. Each takes a few minutes.
    entry/exit in APPROACH, MERGE and EXIT, and the ring line in FOLLOW. If the selected line is missing while
    driving, the controller slows to a stop instead of continuing on a stale steering value. Tune `merge_dist`
    so the MERGE-to-FOLLOW switch happens where the roundabout line becomes the intended target.
+   The centroid detector opens live HSV and geometry trackbars when `show_gui` is true. Press `s` in the
+   centroid-view window to save the detector settings to `save_config_path` (default:
+   `~/centroid_detector_tuned.yaml`); press `q` to close the GUI while leaving the node running. Reload saved
+   settings with `ros2 launch roundabout_row roundabout.launch.py centroid_params:=/absolute/path/to/centroid_detector_tuned.yaml`.
+   Set `show_gui: false` if the container has no display.
 
 7. **Steering.**
    If the car steers the wrong way, set `steering_sign: -1.0`.

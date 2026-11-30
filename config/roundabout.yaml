@@ -72,6 +72,8 @@ centroid_detector_node:
     min_row_pixels: 3
     min_valid_rows: 5
     mask_every_n: 10
+    show_gui: true
+    save_config_path: "~/centroid_detector_tuned.yaml"
 
 tape_detector_node:
   ros__parameters:
