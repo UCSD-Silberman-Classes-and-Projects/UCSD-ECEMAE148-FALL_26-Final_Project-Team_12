@@ -102,10 +102,10 @@ Check them on your car with `ros2 topic list`, and change the `*_topic` paramete
 ### 3. Start this package
 
 ```bash
-ros2 launch roundabout_row roundabout.launch.py params:=/path/to/your_track.yaml
+ros2 launch roundabout_row roundabout.launch.py
 ```
 
-Copy `config/roundabout.yaml`, fill in your measurements, and pass it as `params`.
+Edit `config/roundabout.yaml` with your measurements before launching. If the package is already built, rebuild and source the workspace so the installed config is updated. The launch file loads this config directly; no parameter file argument is needed.
 
 ## Calibrate before the first run
 
