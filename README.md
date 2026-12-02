@@ -140,7 +140,7 @@ Do these in order. Each takes a few minutes.
    The yield marker uses a row-coverage threshold; the exit marker uses the largest connected color component.
    Tune `exit_min_area_fraction` and `exit_roi_width` under `tape_detector_node` in `config/roundabout.yaml`
    if the exit strip is thin, diagonal, or outside the default central image region.
-   Then drive up to the line by hand and watch `/roundabout/yield_line`: set `stop_row` to the value it shows when the bumper is at the line, and `slow_row` to the value about 0.5 m before.
+   Then approach the line slowly while watching `/roundabout/yield_line`. Set `slow_row` to the observed value about 0.5 m before the line, and `stop_row` to a value near the bottom of the image that the detector reports before the line disappears. At that point the car creeps until the line leaves view, then stops. Set `yield_line_extra_creep_s` to `0.0` to stop immediately on disappearance; increase it gradually if the car still stops too far back. Calibrate on the floor at low speed, since the extra time depends on actual speed and braking response.
 
 4. **Throttle.**
    With the wheels on the floor, publish a constant throttle and time the car over 2 m with a phone:

@@ -27,7 +27,8 @@ right_of_way_node:
     max_throttle: 0.4
     # ---- yield line and exit mark, as image rows from tape_detector_node (0 = top, 1 = bottom)
     slow_row: 0.60
-    stop_row: 0.85
+    stop_row: 0.85                  # arm final creep when the visible line reaches this row
+    yield_line_extra_creep_s: 0.0  # creep this long after the line leaves view; 0 = stop immediately
     exit_row: 0.70
     # ---- steering (course convention: positive = right)
     steering_sign: 1.0

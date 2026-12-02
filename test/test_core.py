@@ -240,26 +240,53 @@ class Bench:
                                             yield_line=self.yield_line, exit_mark=self.exit_mark, enabled=enabled))
         return cmd
 
+    def approach_to_yield(self):
+        self.yield_line = 0.9
+        self.tick()
+        self.yield_line = None
+
 
 def test_stops_at_the_yield_line_and_waits_while_a_car_is_close():
     b = Bench(car_deg=130, car_speed=1.0)            # 50 degrees upstream, about 1.1 s away
     b.yield_line = 0.7
     assert b.tick(5).speed > 0
     b.yield_line = 0.9
+    b.tick()
+    b.yield_line = None
     cmd = b.tick(20)
     assert cmd.state == YIELD and cmd.speed == 0.0
 
 
+def test_yield_line_dropout_stops_immediately_or_after_configured_creep():
+    b = Bench()
+    b.yield_line = 0.84
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick().state == APPROACH
+
+    b.yield_line = 0.9
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick().state == YIELD
+
+    b = Bench(ControllerConfig(yield_line_extra_creep_s=0.2))
+    b.yield_line = 0.9
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick(4).state == APPROACH
+    assert b.tick().state == YIELD
+
+
 def test_goes_when_the_ring_is_empty():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     cmd = b.tick(40)
     assert cmd.state == MERGE and cmd.speed > 0
 
 
 def test_needs_three_go_scans_after_warmup_and_settle():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     states = [b.tick().state for _ in range(40)]
     first_merge = states.index(MERGE)
     assert first_merge * 0.05 >= 0.3 + 0.1 * 6         # settle, then 7 scans: 5 warm-up, of which the last starts the 3 go scans
@@ -267,7 +294,7 @@ def test_needs_three_go_scans_after_warmup_and_settle():
 
 def test_abort_only_inside_the_commit_window():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.car_deg, b.car_speed = 175, 0.5                # a car appears right at our entry
@@ -275,7 +302,7 @@ def test_abort_only_inside_the_commit_window():
     assert cmd.state == YIELD
 
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -287,7 +314,7 @@ def test_abort_only_inside_the_commit_window():
 def test_following_stays_on_while_exiting():
     cfg = ControllerConfig()
     b = Bench(cfg)
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -306,7 +333,7 @@ def test_following_stays_on_while_exiting():
 def test_exit_ends_by_distance_not_time():
     cfg = ControllerConfig()
     b = Bench(cfg)
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -335,7 +362,7 @@ def test_hold_to_run_and_obstacle_stop():
 
 def test_observe_only_never_enters():
     b = Bench(ControllerConfig(observe_only=True))
-    b.yield_line = 0.9
+    b.approach_to_yield()
     assert b.tick(100).state == YIELD
 
 
@@ -345,7 +372,7 @@ def test_learned_model_can_only_veto():
             return 0.0
     b = Bench(car_deg=300, car_speed=0.3)            # far away, slow: the rule says go
     b.ctrl.gap_model = Never()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     assert b.tick(60).state == YIELD
 
 

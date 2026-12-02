@@ -24,9 +24,10 @@ class ControllerConfig:
     creep: float = 0.3                # speed once the yield line is close
     accel: float = 1.0
     decel: float = 3.0
-    # yield line, as the image row of the tape band (0 = top, 1 = bottom)
+    # image rows (0 = top, 1 = bottom); stop_row arms the off-screen stop behavior
     slow_row: float = 0.60
     stop_row: float = 0.85
+    yield_line_extra_creep_s: float = 0.0
     settle_time: float = 0.3          # stand still this long before trusting the LiDAR transform
     # gap rule
     t_clear: float = 1.8              # s, standstill at the line to clear of the zone: measure it
@@ -107,6 +108,8 @@ class _Memory:
     last_t: Optional[float] = None
     err_prev: Optional[float] = None
     steer: float = 0.0
+    yield_line_near_bottom: bool = False
+    yield_line_lost_t: Optional[float] = None
     notes: list = field(default_factory=list)
 
 
@@ -189,11 +192,23 @@ class RightOfWayController:
             if cfg.rolling_entry and m.ok >= cfg.ok_scans and p.yield_line is not None and p.yield_line >= cfg.slow_row:
                 m.go_t, m.go_dist = t, m.dist
                 self._goto(MERGE, t, f"rolling entry: gap {self._gap_text()}")
+            elif m.yield_line_near_bottom:
+                if p.yield_line is None:
+                    if m.yield_line_lost_t is None:
+                        m.yield_line_lost_t = t
+                    if t - m.yield_line_lost_t + 1e-9 >= cfg.yield_line_extra_creep_s:
+                        target = 0.0
+                        self._goto(YIELD, t, "yield line left the camera view")
+                        m.stop_t, m.ok = None, 0
+                        self.tracker.reset()
+                    else:
+                        target = cfg.creep
+                else:
+                    m.yield_line_lost_t = None
+                    target = cfg.creep
             elif p.yield_line is not None and p.yield_line >= cfg.stop_row:
-                target = 0.0
-                self._goto(YIELD, t, "at the yield line")
-                m.stop_t, m.ok = None, 0
-                self.tracker.reset()
+                m.yield_line_near_bottom = True
+                target = cfg.creep
             elif p.yield_line is not None and p.yield_line >= cfg.slow_row:
                 target = cfg.creep
         elif m.state == YIELD:

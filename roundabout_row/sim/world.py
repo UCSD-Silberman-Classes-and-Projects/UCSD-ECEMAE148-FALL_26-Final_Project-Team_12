@@ -201,11 +201,11 @@ class World:
         return [(pts[i], pts[(i + 1) % 4]) for i in range(4)]
 
     def yield_line_row(self) -> Optional[float]:
-        """Where the orange band would sit in the image: row 0.85 at the line, higher up when farther away."""
+        """Approximate the orange band row, dropping out just before the yield line."""
         d = self.path.s_line - self.ego_front()
-        if self.ego.s > self.path.s_join or not (-0.15 < d < 1.0):
+        if self.ego.s > self.path.s_join or not (0.05 < d < 1.0):
             return None
-        return min(1.0, 0.85 - 0.5 * (d - 0.05))   # stop_row is reached 5 cm before the line
+        return 0.85 - 0.5 * (d - 0.10)
 
     def exit_mark_row(self) -> Optional[float]:
         d = self.path.s_leave - self.ego_front()
