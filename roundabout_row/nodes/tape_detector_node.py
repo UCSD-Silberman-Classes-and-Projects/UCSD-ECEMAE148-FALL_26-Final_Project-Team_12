@@ -14,7 +14,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
-from ..core.vision import band_row, image_to_bgr, tape_mask
+from ..core.vision import band_row, component_bottom_row, image_to_bgr, tape_mask
 
 
 class TapeDetectorNode(Node):
@@ -27,10 +27,13 @@ class TapeDetectorNode(Node):
         self.declare_parameter("exit_hsv_hi", [125, 255, 255])
         self.declare_parameter("min_fraction", 0.25)
         self.declare_parameter("roi_width", 0.6)
+        self.declare_parameter("exit_min_area_fraction", 0.005)
+        self.declare_parameter("exit_roi_width", 0.9)
         self.declare_parameter("mask_every_n", 10)
         p = lambda k: self.get_parameter(k).value  # noqa: E731
         self.cfg = {k: p(k) for k in ("yield_hsv_lo", "yield_hsv_hi", "exit_hsv_lo", "exit_hsv_hi",
-                                       "min_fraction", "roi_width", "mask_every_n")}
+                                       "min_fraction", "roi_width", "exit_min_area_fraction", "exit_roi_width",
+                                       "mask_every_n")}
         self.frames = 0
         self.yield_pub = self.create_publisher(Float32, "/roundabout/yield_line", 10)
         self.exit_pub = self.create_publisher(Float32, "/roundabout/exit_mark", 10)
@@ -45,7 +48,8 @@ class TapeDetectorNode(Node):
             return
         c = self.cfg
         y = band_row(bgr, c["yield_hsv_lo"], c["yield_hsv_hi"], c["min_fraction"], c["roi_width"])
-        x = band_row(bgr, c["exit_hsv_lo"], c["exit_hsv_hi"], c["min_fraction"], c["roi_width"])
+        x = component_bottom_row(bgr, c["exit_hsv_lo"], c["exit_hsv_hi"],
+                                 c["exit_min_area_fraction"], c["exit_roi_width"])
         self.yield_pub.publish(Float32(data=-1.0 if y is None else y))
         self.exit_pub.publish(Float32(data=-1.0 if x is None else x))
         self.frames += 1

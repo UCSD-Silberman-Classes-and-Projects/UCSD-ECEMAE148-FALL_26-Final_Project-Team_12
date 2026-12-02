@@ -127,6 +127,9 @@ Do these in order. Each takes a few minutes.
 
 3. **Tape colours.**
    View `/roundabout/tape_mask` in rqt and adjust `yield_hsv_lo/hi` and `exit_hsv_lo/hi` until only the tape is white.
+   The yield marker uses a row-coverage threshold; the exit marker uses the largest connected color component.
+   Tune `exit_min_area_fraction` and `exit_roi_width` under `tape_detector_node` in `config/roundabout.yaml`
+   if the exit strip is thin, diagonal, or outside the default central image region.
    Then drive up to the line by hand and watch `/roundabout/yield_line`: set `stop_row` to the value it shows when the bumper is at the line, and `slow_row` to the value about 0.5 m before.
 
 4. **Throttle.**

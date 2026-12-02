@@ -39,6 +39,36 @@ def band_row(bgr: np.ndarray, hsv_lo: Sequence[int], hsv_hi: Sequence[int], min_
     return float(rows.max() + 1) / h
 
 
+def component_bottom_row(bgr: np.ndarray, hsv_lo: Sequence[int], hsv_hi: Sequence[int],
+                        min_area_fraction: float = 0.005, roi_width: float = 0.9) -> Optional[float]:
+    """Bottom row of the largest sufficiently large connected tape-colour component.
+
+    The minimum area is a fraction of the cropped image area. Only the central
+    ``roi_width`` of the image is considered.
+    """
+    import cv2
+
+    if not 0.0 < min_area_fraction <= 1.0:
+        raise ValueError("min_area_fraction must be greater than 0 and at most 1")
+    if not 0.0 < roi_width <= 1.0:
+        raise ValueError("roi_width must be greater than 0 and at most 1")
+
+    h, w = bgr.shape[:2]
+    x0, x1 = int(w * (1 - roi_width) / 2), int(w * (1 + roi_width) / 2)
+    hsv = cv2.cvtColor(bgr[:, x0:x1], cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, np.array(hsv_lo, dtype=np.uint8), np.array(hsv_hi, dtype=np.uint8))
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if count <= 1:
+        return None
+
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    largest = int(np.argmax(areas)) + 1
+    if areas[largest - 1] < min_area_fraction * mask.size:
+        return None
+    bottom = stats[largest, cv2.CC_STAT_TOP] + stats[largest, cv2.CC_STAT_HEIGHT]
+    return float(bottom) / h
+
+
 def tape_mask(bgr: np.ndarray, hsv_lo: Sequence[int], hsv_hi: Sequence[int]) -> np.ndarray:
     """The thresholded mask, for tuning the colour ranges."""
     return color_masks(bgr, [(hsv_lo, hsv_hi)])[0]
