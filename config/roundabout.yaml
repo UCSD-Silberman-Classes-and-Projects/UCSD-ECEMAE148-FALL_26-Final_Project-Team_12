@@ -73,7 +73,7 @@ centroid_detector_node:
     min_valid_rows: 5
     mask_every_n: 10
     show_gui: true
-    save_config_path: "~/centroid_detector_tuned.yaml"
+    save_config_path: "config/roundabout.yaml"
 
 tape_detector_node:
   ros__parameters:
@@ -86,3 +86,5 @@ tape_detector_node:
     roi_width: 0.6
     exit_min_area_fraction: 0.005  # minimum connected blue component area as a fraction of its cropped image
     exit_roi_width: 0.9            # fraction of image width searched for the exit marker
+    show_gui: true                 # set false when running without a display
+    save_config_path: "config/roundabout.yaml"

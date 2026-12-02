@@ -1,7 +1,6 @@
 """Find separate steering-line centroids for the entry/exit road and roundabout."""
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
 import cv2
@@ -13,6 +12,7 @@ from rclpy.parameter import Parameter
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
+from ..config_io import update_ros_parameters_file
 from ..core.vision import centroid_from_mask, color_masks, image_to_bgr
 
 ENTRY_HSV_WINDOW = "Entry/exit HSV"
@@ -40,7 +40,7 @@ class CentroidDetectorNode(Node):
         self.declare_parameter("min_valid_rows", 5)
         self.declare_parameter("mask_every_n", 10)
         self.declare_parameter("show_gui", True)
-        self.declare_parameter("save_config_path", "~/centroid_detector_tuned.yaml")
+        self.declare_parameter("save_config_path", "config/roundabout.yaml")
 
         p = lambda key: self.get_parameter(key).value  # noqa: E731
         self.cfg = {
@@ -145,29 +145,18 @@ class CentroidDetectorNode(Node):
             "camera_centerline", "crop_width", "roi_top", "roi_bottom",
             "min_row_pixels", "min_valid_rows",
         )
-        path = Path(str(self.cfg["save_config_path"])).expanduser()
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("w", encoding="utf-8", newline="\n") as config_file:
-                config_file.write("centroid_detector_node:\n  ros__parameters:\n")
-                for key in keys:
-                    value = self.cfg[key]
-                    if isinstance(value, list):
-                        formatted = "[" + ", ".join(str(int(item)) for item in value) + "]"
-                    elif isinstance(value, float):
-                        formatted = f"{value:.3f}"
-                    else:
-                        formatted = str(value)
-                    config_file.write(f"    {key}: {formatted}\n")
-        except OSError as exc:
-            self.get_logger().error(f"could not save centroid tuning to {path}: {exc}")
+            path = str(self.cfg["save_config_path"])
+            update_ros_parameters_file(path, "centroid_detector_node", {key: self.cfg[key] for key in keys})
+        except (OSError, ValueError) as exc:
+            self.get_logger().error(f"could not save centroid tuning to {self.cfg['save_config_path']}: {exc}")
             return
 
         results = self.set_parameters([Parameter(key, value=self.cfg[key]) for key in keys])
         failed = [result.reason for result in results if not result.successful]
         if failed:
             self.get_logger().error("could not update ROS parameters: " + "; ".join(failed))
-        self.get_logger().info(f"saved centroid tuning to {path}; relaunch with centroid_params:={path}")
+        self.get_logger().info(f"saved centroid tuning to {path}")
 
     def close_gui(self) -> None:
         if not self.gui_active:

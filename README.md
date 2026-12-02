@@ -102,10 +102,13 @@ Check them on your car with `ros2 topic list`, and change the `*_topic` paramete
 ### 3. Start this package
 
 ```bash
+cd ~/ros2_ws/src/roundabout_row
 ros2 launch roundabout_row roundabout.launch.py
 ```
 
-Edit `config/roundabout.yaml` with your measurements before launching. If the package is already built, rebuild and source the workspace so the installed config is updated. The launch file loads this config directly; no parameter file argument is needed.
+Run the launch command from the package source root. The launch file then reads and updates this checkout's
+`config/roundabout.yaml`, so GUI tuning is saved there and used on the next launch without a custom parameter
+file argument. If launched from elsewhere, it falls back to the installed package config.
 
 ## Calibrate before the first run
 
@@ -126,7 +129,14 @@ Do these in order. Each takes a few minutes.
    If the human car doesn't show up at all, the LiDAR's scan plane is above or below its body: tape a cardboard band around it at LiDAR height.
 
 3. **Tape colours.**
-   View `/roundabout/tape_mask` in rqt and adjust `yield_hsv_lo/hi` and `exit_hsv_lo/hi` until only the tape is white.
+   Start the camera and run `ros2 launch roundabout_row vision_tuning.launch.py` from the package source root.
+   This opens the tape and centroid detector GUIs without starting the right-of-way controller. Set
+   `show_gui: true` under each detector in `config/roundabout.yaml` if the windows are disabled. The tape GUI
+   has separate Yield tape HSV and Exit tape HSV windows, plus Tape detection geometry, Tape masks and Tape
+   detector view. Tune the HSV sliders until the intended tape is white in the side-by-side masks; the view
+   shows each search region and the detected bottom row. Press `s` in a tape window to save its values directly
+   to `config/roundabout.yaml`, or `q` to close its windows while leaving that detector running. The standard
+   `roundabout.launch.py` uses saved values automatically. A graphical display is required.
    The yield marker uses a row-coverage threshold; the exit marker uses the largest connected color component.
    Tune `exit_min_area_fraction` and `exit_roi_width` under `tape_detector_node` in `config/roundabout.yaml`
    if the exit strip is thin, diagonal, or outside the default central image region.
@@ -146,17 +156,28 @@ Do these in order. Each takes a few minutes.
 6. **Steering-line colors.**
    The example configuration uses green for the entry/exit steering line and magenta for the roundabout line.
    The yield marker is orange and the exit marker is blue; keep all four colors distinct.
-   Tune `entry_exit_hsv_lo/hi` and `ring_hsv_lo/hi` in the `centroid_detector_node` section of `roundabout.yaml`.
-   View `/roundabout/centroid_mask/entry_exit` and `/roundabout/centroid_mask/ring` in rqt to verify each mask
-   selects only its intended line. The detector publishes both centroids continuously; the controller selects
-   entry/exit in APPROACH, MERGE and EXIT, and the ring line in FOLLOW. If the selected line is missing while
-   driving, the controller slows to a stop instead of continuing on a stale steering value. Tune `merge_dist`
-   so the MERGE-to-FOLLOW switch happens where the roundabout line becomes the intended target.
-   The centroid detector opens live HSV and geometry trackbars when `show_gui` is true. Press `s` in the
-   centroid-view window to save the detector settings to `save_config_path` (default:
-   `~/centroid_detector_tuned.yaml`); press `q` to close the GUI while leaving the node running. Reload saved
-   settings with `ros2 launch roundabout_row roundabout.launch.py centroid_params:=/absolute/path/to/centroid_detector_tuned.yaml`.
-   Set `show_gui: false` if the container has no display.
+   To open the centroid GUI:
+   1. Start the camera driver and confirm `/camera/color/image_raw` is publishing.
+   2. From the package source root, run:
+      ```bash
+      cd ~/ros2_ws/src/roundabout_row
+      ros2 launch roundabout_row vision_tuning.launch.py
+      ```
+      This opens both detector GUIs without starting the right-of-way controller. It requires a graphical
+      display; `centroid_detector_node.show_gui` in `config/roundabout.yaml` must be `true`.
+   3. In **Entry/exit HSV** and **Roundabout HSV**, adjust the H/S/V sliders until each mask selects only its
+      intended steering line. Use **Centroid masks** to compare the two masks. In **Centroid view**, check that
+      the crop and detected centroids follow the line you intend the car to track.
+   4. Use **Centroid geometry** to tune camera center, crop width, vertical ROI, and minimum pixel/row counts.
+      Press `s` in a centroid window to save these values into the `centroid_detector_node` section of
+      `config/roundabout.yaml`. Press `q` to close the centroid windows; the node keeps running. No separate
+      tuning file or parameter-path argument is needed.
+
+   The standard `roundabout.launch.py` reads the saved settings on its next start. The detector publishes both
+   centroids continuously; the controller selects entry/exit in APPROACH, MERGE and EXIT, and the ring line in
+   FOLLOW. If the selected line is missing while driving, the controller slows to a stop instead of continuing
+   on a stale steering value. Tune `merge_dist` so the MERGE-to-FOLLOW switch happens where the roundabout line
+   becomes the intended target.
 
 7. **Steering.**
    If the car steers the wrong way, set `steering_sign: -1.0`.
