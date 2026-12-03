@@ -4,16 +4,16 @@ right_of_way_node:
   ros__parameters:
     # ---- the track, measured with the car stopped at the yield line (metres, degrees)
     ring:
-      cx: 1.90            # ring centre, straight ahead of the LiDAR
-      cy: 0.0             # ring centre, to the left of the LiDAR
-      r_in: 0.95          # inner edge of the circulating lane
-      r_out: 1.65         # outer edge of the circulating lane
+      cx: 1.87            # ring centre, straight ahead of the LiDAR
+      cy: 0.165             # ring centre, to the left of the LiDAR
+      r_in: 0.94          # inner edge of the circulating lane
+      r_out: 1.715         # outer edge of the circulating lane
       a_entry_deg: 180.0  # where our entry meets the lane, seen from the centre (180 = the side facing us)
       zone_deg: 25.0      # half-width of the conflict zone
     # ---- LiDAR mounting (check with: ros2 run roundabout_row ring_check)
     lidar_yaw_offset_deg: 0.0
     lidar_clockwise: false
-    lidar_to_front: 0.20  # LiDAR to front bumper
+    lidar_to_front: 0.05  # LiDAR to front bumper
     # ---- the gap rule
     t_clear: 1.8          # seconds from standstill at the line until the car is past the conflict zone: MEASURE IT
     margin: 0.5
@@ -62,10 +62,10 @@ centroid_detector_node:
     ring_centroid_topic: /roundabout/centroid/ring
     # Example colors: green for entry/exit, magenta for the roundabout.
     # OpenCV HSV hue is 0-179; tune these ranges to your actual track.
-    entry_exit_hsv_lo: [40, 100, 70]
-    entry_exit_hsv_hi: [85, 255, 255]
-    ring_hsv_lo: [140, 100, 70]
-    ring_hsv_hi: [170, 255, 255]
+    entry_exit_hsv_lo: [0, 105, 203]
+    entry_exit_hsv_hi: [35, 150, 255]
+    ring_hsv_lo: [0, 0, 225]
+    ring_hsv_hi: [179, 40, 255]
     camera_centerline: 0.55
     crop_width: 0.7
     roi_top: 0.5
@@ -79,10 +79,10 @@ centroid_detector_node:
 tape_detector_node:
   ros__parameters:
     camera_topic: /camera/color/image_raw
-    yield_hsv_lo: [5, 120, 120]     # orange tape, OpenCV hue 0-179: tune with /roundabout/tape_mask
-    yield_hsv_hi: [22, 255, 255]
-    exit_hsv_lo: [95, 120, 70]      # blue tape
-    exit_hsv_hi: [125, 255, 255]
+    yield_hsv_lo: [21, 25, 210]     # orange tape, OpenCV hue 0-179: tune with /roundabout/tape_mask
+    yield_hsv_hi: [50, 71, 255]
+    exit_hsv_lo: [21, 25, 180]      # blue tape
+    exit_hsv_hi: [50, 90, 255]
     min_fraction: 0.25
     roi_width: 0.6
     exit_min_area_fraction: 0.005  # minimum connected blue component area as a fraction of its cropped image
