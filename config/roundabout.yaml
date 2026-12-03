@@ -57,7 +57,7 @@ right_of_way_node:
 
 centroid_detector_node:
   ros__parameters:
-    camera_topic: /camera/color/image_raw
+    camera_topic: /camera/color/image_raw_0
     entry_exit_centroid_topic: /roundabout/centroid/entry_exit
     ring_centroid_topic: /roundabout/centroid/ring
     # Example colors: green for entry/exit, magenta for the roundabout.
@@ -78,7 +78,7 @@ centroid_detector_node:
 
 tape_detector_node:
   ros__parameters:
-    camera_topic: /camera/color/image_raw
+    camera_topic: /camera/color/image_raw_0
     yield_hsv_lo: [21, 25, 210]     # orange tape, OpenCV hue 0-179: tune with /roundabout/tape_mask
     yield_hsv_hi: [50, 71, 255]
     exit_hsv_lo: [21, 25, 180]      # blue tape

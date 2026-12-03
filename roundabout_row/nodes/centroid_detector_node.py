@@ -25,7 +25,7 @@ IMAGE_WINDOW = "Centroid view"
 class CentroidDetectorNode(Node):
     def __init__(self):
         super().__init__("centroid_detector_node")
-        self.declare_parameter("camera_topic", "/camera/color/image_raw")
+        self.declare_parameter("camera_topic", "/camera/color/image_raw_0")
         self.declare_parameter("entry_exit_centroid_topic", "/roundabout/centroid/entry_exit")
         self.declare_parameter("ring_centroid_topic", "/roundabout/centroid/ring")
         self.declare_parameter("entry_exit_hsv_lo", [40, 100, 70])

@@ -1,6 +1,6 @@
 """ROS2 node: finds the orange yield line and the exit-mark tape in the camera image.
 
-Subscribes /camera/color/image_raw (sensor_msgs/Image, bgr8 or rgb8).
+Subscribes /camera/color/image_raw_0 by default (sensor_msgs/Image, bgr8 or rgb8).
 Publishes  /roundabout/yield_line and /roundabout/exit_mark (std_msgs/Float32): the image row of the
            band's bottom edge, 0 = top and 1 = bottom, or -1 when the tape is not in view.
            /roundabout/tape_mask (sensor_msgs/Image, mono8) a few times a second, for tuning the colours.
@@ -32,7 +32,7 @@ IMAGE_WINDOW = "Tape detector view"
 class TapeDetectorNode(Node):
     def __init__(self):
         super().__init__("tape_detector_node")
-        self.declare_parameter("camera_topic", "/camera/color/image_raw")
+        self.declare_parameter("camera_topic", "/camera/color/image_raw_0")
         self.declare_parameter("yield_hsv_lo", [5, 120, 120])       # orange, OpenCV hue 0-179
         self.declare_parameter("yield_hsv_hi", [22, 255, 255])
         self.declare_parameter("exit_hsv_lo", [95, 120, 70])        # blue

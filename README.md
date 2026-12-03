@@ -96,7 +96,8 @@ cd ~/ros2_ws && colcon build --packages-select roundabout_row && source install/
 Run the course's camera, LD06 LiDAR and `vesc_twist_node` as you did in the labs.
 This package supplies its own dual-color centroid detector, so the course's `lane_detection_node` is not needed.
 Keep `lane_guidance_node` off because it also publishes `/cmd_vel`.
-This package expects `/camera/color/image_raw`, `/scan` and `/cmd_vel`.
+This package expects `/camera/color/image_raw_0`, `/scan` and `/cmd_vel` by default, matching the UCSD Oak-D
+camera launch. Set each detector's `camera_topic` parameter to your camera's image topic if it differs.
 Check them on your car with `ros2 topic list`, and change the `*_topic` parameters if yours differ.
 
 ### 3. Start this package
@@ -157,7 +158,7 @@ Do these in order. Each takes a few minutes.
    The example configuration uses green for the entry/exit steering line and magenta for the roundabout line.
    The yield marker is orange and the exit marker is blue; keep all four colors distinct.
    To open the centroid GUI:
-   1. Start the camera driver and confirm `/camera/color/image_raw` is publishing.
+   1. Start the camera driver and confirm `/camera/color/image_raw_0` is publishing.
    2. From the package source root, run:
       ```bash
       cd ~/ros2_ws/src/roundabout_row
@@ -202,7 +203,7 @@ Do these in order. Each takes a few minutes.
 | `/roundabout/centroid/ring` | `std_msgs/Float32` | internal | Roundabout line error, -1 to 1; NaN means not detected |
 | `/roundabout/centroid_mask/entry_exit` | `sensor_msgs/Image` | internal | Entry/exit color threshold mask for calibration |
 | `/roundabout/centroid_mask/ring` | `sensor_msgs/Image` | internal | Roundabout color threshold mask for calibration |
-| `/camera/color/image_raw` | `sensor_msgs/Image` | in | Camera, read by both image detectors |
+| `/camera/color/image_raw_0` | `sensor_msgs/Image` | in | Camera, read by both image detectors |
 | `/roundabout/yield_line` | `std_msgs/Float32` | internal | Image row of the yield line (0 top, 1 bottom), -1 if not seen |
 | `/roundabout/exit_mark` | `std_msgs/Float32` | internal | Same, for the exit mark |
 | `/roundabout/enable` | `std_msgs/Bool` | in | Hold-to-run, when `require_enable` is true |
