@@ -46,7 +46,7 @@ A learned go / wait model can be added, but it can only veto a go, never force o
 | `roundabout_row/core/` | The decision logic, pure Python + numpy, no ROS: ring geometry, tracker, gap rule, following, state machine, hindsight labels, tape detection |
 | `roundabout_row/nodes/` | ROS 2 nodes: `right_of_way_node`, camera detectors, `hardware_vesc_twist_node`, `ring_check`, `sim_bridge_node` |
 | `roundabout_row/sim/` | The scenario simulator: example track, one human-driven car, ray-cast LiDAR |
-| `launch/` | `hardware.launch.py` for the full car, `roundabout.launch.py` for the app, `sim.launch.py` for the simulator |
+| `launch/` | `hardware.launch.py` for the car's drivers, `roundabout.launch.py` for the app, `sim.launch.py` for the simulator |
 | `config/` | `roundabout.yaml` (your track and car), `sim.yaml` |
 | `tools/train_gap_model.py` | Hindsight labels from logs at the yield line, then the go / wait classifier |
 | `waymax/find_roundabouts.py` | Optional: find real roundabout scenes in Waymo's dataset |
@@ -91,15 +91,23 @@ git clone https://github.com/yeylucas/roundabout-right-of-way.git roundabout_row
 cd ~/ros2_ws && colcon build --packages-select roundabout_row && source install/setup.bash
 ```
 
-### 2. Start the hardware and application
+### 2. Start the hardware, then the application
+
+In one terminal, start the drivers:
 
 ```bash
-cd ~/ros2_ws/src/roundabout_row
 ros2 launch roundabout_row hardware.launch.py
 ```
 
-This launches the UCSD Oak-D camera (`multi_cam/cams`), LD06 LiDAR (`ldlidar`), a VESC driver and this
-package's detectors/controller. It detects the USB serial device paths at startup; the LD06 normally appears
+In a second terminal, start the detectors and controller:
+
+```bash
+cd ~/ros2_ws/src/roundabout_row
+ros2 launch roundabout_row roundabout.launch.py
+```
+
+`hardware.launch.py` launches only the UCSD Oak-D camera (`multi_cam/cams`), LD06 LiDAR (`ldlidar`) and a
+VESC driver. It detects the USB serial device paths at startup; the LD06 normally appears
 as `/dev/ttyUSB*` and the VESC as `/dev/ttyACM*`. Detection stops with an error instead of choosing arbitrarily
 if multiple devices match. To select a port explicitly:
 
@@ -115,9 +123,9 @@ so the course's `lane_detection_node` is not needed. Keep `lane_guidance_node` o
 `/cmd_vel`. The default image topic is `/camera/color/image_0`; change each detector's `camera_topic` parameter
 in `config/roundabout.yaml` if your camera publishes elsewhere.
 
-`hardware.launch.py` loads and updates `config/roundabout.yaml` in the source checkout when launched from the
-package source root, as described below. To run only this package's detectors/controller after starting drivers
-manually, use `roundabout.launch.py`.
+`roundabout.launch.py` loads and updates `config/roundabout.yaml` in the source checkout when launched from the
+package source root, as described below. Do not run `hardware.launch.py` alongside the course's
+`hardware_only.launch.py`; both open the camera and the VESC.
 
 ## Calibrate before the first run
 

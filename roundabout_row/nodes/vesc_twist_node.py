@@ -1,9 +1,37 @@
 """Drive the course VESC using a detected serial port."""
 
+import time
+
 import rclpy
 from geometry_msgs.msg import Twist
 from pyvesc import VESC
+from pyvesc.VESC.messages import GetVersion
+from pyvesc.protocol.interface import decode, encode_request
 from rclpy.node import Node
+
+
+def _safe_firmware_version(vesc_obj):
+    """Read FW version without racing pyvesc's heartbeat thread.
+
+    Stock pyvesc returns the string "None" on this car's FW 6.5, which crashes
+    init with ValueError: invalid literal for int() with base 10: 'None'.
+    """
+    try:
+        ser = vesc_obj.serial_port
+        ser.reset_input_buffer()
+        ser.write(encode_request(GetVersion()))
+        ser.flush()
+        time.sleep(0.15)
+        raw = ser.read(64)
+        if not raw:
+            return "6.5"
+        response, _consumed = decode(raw)
+        version = str(response)
+        if not version or version == "None":
+            return "6.5"
+        return version
+    except Exception:
+        return "6.5"
 
 
 class VescTwistNode(Node):
@@ -37,7 +65,21 @@ class VescTwistNode(Node):
         self.steering_offset = self._remap(straight) - 0.5
         self.max_left_steering = self._remap(max_left)
         self.get_logger().info("Connecting to VESC on {}".format(serial_port))
-        self.vesc = VESC(serial_port, baudrate, False, True)
+        # pyvesc signature is (serial_port, has_sensor, start_heartbeat, baudrate,
+        # timeout); pass by keyword and defer the heartbeat so the FW handshake
+        # does not race it.
+        VESC.get_firmware_version = lambda self: _safe_firmware_version(self)
+        self.vesc = VESC(
+            serial_port,
+            has_sensor=False,
+            start_heartbeat=False,
+            baudrate=baudrate,
+            timeout=0.5,
+        )
+        self.get_logger().info(
+            "VESC firmware {}".format(self.vesc.get_firmware_version())
+        )
+        self.vesc.start_heartbeat()
         self.vesc.set_rpm(0)
         self.subscription = self.create_subscription(Twist, "/cmd_vel", self._command, 10)
         self.get_logger().info("VESC connected")

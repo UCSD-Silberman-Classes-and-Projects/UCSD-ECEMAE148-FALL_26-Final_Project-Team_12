@@ -83,7 +83,7 @@ tape_detector_node:
     yield_hsv_hi: [50, 71, 255]
     exit_hsv_lo: [21, 25, 180]      # blue tape
     exit_hsv_hi: [50, 90, 255]
-    min_fraction: 0.25
+    min_fraction: 0.12
     roi_width: 0.6
     exit_min_area_fraction: 0.005  # minimum connected blue component area as a fraction of its cropped image
     exit_roi_width: 0.9            # fraction of image width searched for the exit marker

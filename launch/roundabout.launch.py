@@ -1,6 +1,6 @@
 """On the car: start the right-of-way node and both camera detectors.
 
-The course's camera, LD06 LiDAR and vesc_twist_node must already be running.
+Start the drivers first with hardware.launch.py (or the course's hardware_only.launch.py, not both).
 The centroid detector in this package replaces lane_detection_node; do not start lane_guidance_node,
 which would also publish /cmd_vel.
 
