@@ -13,6 +13,9 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>multi_cam</exec_depend>
+  <exec_depend>ldlidar</exec_depend>
+  <exec_depend>ucsd_robocar_lane_detection2_pkg</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
 
