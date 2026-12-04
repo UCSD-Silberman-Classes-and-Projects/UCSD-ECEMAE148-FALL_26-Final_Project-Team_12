@@ -23,8 +23,8 @@ right_of_way_node:
     cruise: 0.8
     creep: 0.3
     throttle_per_mps: 0.25   # linear.x per m/s: see "Calibrate the throttle" in the README
-    min_throttle: 0.0
-    max_throttle: 0.4
+    min_throttle: 0.2
+    max_throttle: 0.35
     # ---- yield line and exit mark, as image rows from tape_detector_node (0 = top, 1 = bottom)
     slow_row: 0.60
     stop_row: 0.85                  # arm final creep when the visible line reaches this row
@@ -62,16 +62,16 @@ centroid_detector_node:
     ring_centroid_topic: /roundabout/centroid/ring
     # Example colors: green for entry/exit, magenta for the roundabout.
     # OpenCV HSV hue is 0-179; tune these ranges to your actual track.
-    entry_exit_hsv_lo: [0, 105, 203]
-    entry_exit_hsv_hi: [35, 150, 255]
-    ring_hsv_lo: [0, 0, 225]
-    ring_hsv_hi: [179, 40, 255]
-    camera_centerline: 0.55
+    entry_exit_hsv_lo: [23, 70, 194]
+    entry_exit_hsv_hi: [44, 92, 255]
+    ring_hsv_lo: [0, 0, 240]
+    ring_hsv_hi: [179, 35, 255]
+    camera_centerline: 0.50
     crop_width: 0.7
     roi_top: 0.5
     roi_bottom: 0.9
     min_row_pixels: 3
-    min_valid_rows: 5
+    min_valid_rows: 20
     mask_every_n: 10
     show_gui: true
     save_config_path: "config/roundabout.yaml"
