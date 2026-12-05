@@ -45,6 +45,7 @@ class ControllerConfig:
     ring_kp: float = 0.8
     ring_ki: float = 0.0
     ring_kd: float = 0.0
+    approach_centroid_steering: bool = True
     approach_centroid_target: float = 0.0
     merge_centroid_target: float = 0.0
     ring_centroid_target: float = 0.0
@@ -264,7 +265,9 @@ class RightOfWayController:
             target = min(target, follow_speed(m.lead, cfg.cruise, cfg.gap0, cfg.headway))
 
         # 4. steering
-        if m.state == MERGE and cfg.merge_steer != 0.0 and since_go is not None and since_go < cfg.merge_steer_time:
+        if m.state == APPROACH and not cfg.approach_centroid_steering:
+            steer = 0.0
+        elif m.state == MERGE and cfg.merge_steer != 0.0 and since_go is not None and since_go < cfg.merge_steer_time:
             steer = cfg.merge_steer
         elif m.state == EXIT and t - m.state_t < cfg.exit_turn_time:
             steer = cfg.exit_steer

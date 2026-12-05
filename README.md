@@ -198,6 +198,8 @@ Do these in order. Each takes a few minutes.
 
 7. **Steering.**
    If the car steers the wrong way, set `steering_sign: -1.0`.
+   Set `approach_centroid_steering: false` to keep steering straight in APPROACH; set it to `true` to follow the
+   entry/exit centroid while approaching. The setting does not affect MERGE, YIELD or EXIT.
    Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
    Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit.
    The entry/exit line and roundabout line have independent PID gains: tune `entry_exit_kp`, `entry_exit_ki`,

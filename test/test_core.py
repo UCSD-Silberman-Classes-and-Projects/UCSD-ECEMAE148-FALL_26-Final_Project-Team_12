@@ -214,6 +214,17 @@ def test_entry_exit_and_ring_use_independent_pid_gains_and_history():
     assert approach_again.steering == pytest.approx(0.1 + 0.2 * 0.2)
 
 
+@pytest.mark.parametrize(("enabled", "expected"), [(True, 0.3), (False, 0.0)])
+def test_approach_centroid_steering_can_be_disabled(enabled, expected):
+    cfg = ControllerConfig(approach_centroid_steering=enabled, entry_exit_kp=1.0,
+                           entry_exit_ki=0.0, entry_exit_kd=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+
+    cmd = ctrl.step(Perception(t=1.0, entry_exit_centroid=0.3))
+
+    assert cmd.steering == pytest.approx(expected)
+
+
 def test_stops_if_the_active_color_line_is_missing():
     ctrl = RightOfWayController(ControllerConfig(), RING)
     ctrl.m.state = FOLLOW
