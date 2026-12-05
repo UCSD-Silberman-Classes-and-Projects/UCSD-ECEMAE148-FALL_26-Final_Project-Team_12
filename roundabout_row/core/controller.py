@@ -39,8 +39,12 @@ class ControllerConfig:
     merge_steer: float = 0.0          # fixed steering while merging (0 = use the lane follower)
     merge_steer_time: float = 0.8
     # lane following (course convention: positive steering = right)
-    kp: float = 0.8
-    kd: float = 0.0
+    entry_exit_kp: float = 0.8
+    entry_exit_ki: float = 0.0
+    entry_exit_kd: float = 0.0
+    ring_kp: float = 0.8
+    ring_ki: float = 0.0
+    ring_kd: float = 0.0
     approach_centroid_target: float = 0.0
     merge_centroid_target: float = 0.0
     ring_centroid_target: float = 0.0
@@ -79,6 +83,12 @@ class Perception:
 
 
 @dataclass
+class _PIDMemory:
+    err_prev: Optional[float] = None
+    integral: float = 0.0
+
+
+@dataclass
 class Command:
     speed: float
     steering: float
@@ -106,7 +116,8 @@ class _Memory:
     go_dist: float = 0.0
     exit_dist: float = 0.0
     last_t: Optional[float] = None
-    err_prev: Optional[float] = None
+    entry_exit_pid: _PIDMemory = field(default_factory=_PIDMemory)
+    ring_pid: _PIDMemory = field(default_factory=_PIDMemory)
     steer: float = 0.0
     yield_line_near_bottom: bool = False
     yield_line_lost_t: Optional[float] = None
@@ -151,13 +162,20 @@ class RightOfWayController:
         return None
 
     def _lane_steer(self, centroid: Optional[float], dt: float, feedforward: float,
-                    centroid_target: float) -> float:
+                    centroid_target: float, pid: _PIDMemory, kp: float, ki: float, kd: float) -> float:
         if centroid is None:
+            pid.err_prev = None
             return self.m.steer
-        de = 0.0 if self.m.err_prev is None or dt <= 0 else (centroid - self.m.err_prev) / dt
-        self.m.err_prev = centroid
-        return float(np.clip(self.cfg.kp * (centroid - centroid_target) + self.cfg.kd * de
-                             + feedforward, -1.0, 1.0))
+        error = centroid - centroid_target
+        de = 0.0 if pid.err_prev is None or dt <= 0 else (error - pid.err_prev) / dt
+        pid.err_prev = error
+
+        integral = pid.integral + error * max(0.0, dt)
+        raw = kp * error + ki * integral + kd * de + feedforward
+        if -1.0 <= raw <= 1.0 or (raw > 1.0 and error < 0.0) or (raw < -1.0 and error > 0.0):
+            pid.integral = integral
+            raw = kp * error + ki * pid.integral + kd * de + feedforward
+        return float(np.clip(raw, -1.0, 1.0))
 
     def _decide(self) -> bool:
         cfg, est = self.cfg, self.m.est
@@ -253,14 +271,20 @@ class RightOfWayController:
         else:
             if m.state == FOLLOW:
                 steer_ff = cfg.ring_feedforward
+            ring_pid = m.state in (MERGE, FOLLOW)
             centroid_target = {
                 APPROACH: cfg.approach_centroid_target,
                 YIELD: cfg.approach_centroid_target,
-                MERGE: cfg.ring_centroid_target,
+                MERGE: cfg.merge_centroid_target,
                 FOLLOW: cfg.ring_centroid_target,
                 EXIT: cfg.exit_centroid_target,
             }.get(m.state, 0.0)
-            steer = self._lane_steer(centroid, dt, steer_ff, centroid_target)
+            if ring_pid:
+                steer = self._lane_steer(centroid, dt, steer_ff, centroid_target, m.ring_pid,
+                                         cfg.ring_kp, cfg.ring_ki, cfg.ring_kd)
+            else:
+                steer = self._lane_steer(centroid, dt, steer_ff, centroid_target, m.entry_exit_pid,
+                                         cfg.entry_exit_kp, cfg.entry_exit_ki, cfg.entry_exit_kd)
         m.steer = steer
 
         # 5. safety overrides

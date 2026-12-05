@@ -191,8 +191,8 @@ Do these in order. Each takes a few minutes.
       tuning file or parameter-path argument is needed.
 
    The standard `roundabout.launch.py` reads the saved settings on its next start. The detector publishes both
-   centroids continuously; the controller selects entry/exit in APPROACH, MERGE and EXIT, and the ring line in
-   FOLLOW. If the selected line is missing while driving, the controller slows to a stop instead of continuing
+   centroids continuously; the controller selects entry/exit in APPROACH and EXIT, and the ring line in MERGE
+   and FOLLOW. If the selected line is missing while driving, the controller slows to a stop instead of continuing
    on a stale steering value. Tune `merge_dist` so the MERGE-to-FOLLOW switch happens where the roundabout line
    becomes the intended target.
 
@@ -200,6 +200,10 @@ Do these in order. Each takes a few minutes.
    If the car steers the wrong way, set `steering_sign: -1.0`.
    Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
    Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit.
+   The entry/exit line and roundabout line have independent PID gains: tune `entry_exit_kp`, `entry_exit_ki`,
+   and `entry_exit_kd` for APPROACH, YIELD and EXIT line following, and `ring_kp`, `ring_ki`, and `ring_kd`
+   for MERGE and FOLLOW. Both integral gains default to `0.0`; start with P/D and increase I only if persistent
+   steering error remains.
    The `*_centroid_target` values set the line's desired horizontal image error by stage.
    The centroid detector reports a positive error when the line appears right of image centre, so a negative target
    keeps the car to the line's right. Start with a small negative target for APPROACH, MERGE and EXIT, and `0.0`

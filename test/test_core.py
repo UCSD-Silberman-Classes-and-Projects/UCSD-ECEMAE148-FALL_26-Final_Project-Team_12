@@ -168,7 +168,7 @@ def test_centroid_from_mask_returns_line_error_or_none():
     (EXIT, 0.1),
 ])
 def test_stage_specific_centroid_targets(state, expected):
-    cfg = ControllerConfig(kp=1.0, kd=0.0, ring_feedforward=0.0,
+    cfg = ControllerConfig(entry_exit_kp=1.0, ring_kp=1.0, ring_feedforward=0.0,
                            approach_centroid_target=-0.1, merge_centroid_target=-0.1,
                            ring_centroid_target=0.0, exit_centroid_target=-0.1)
     ctrl = RightOfWayController(cfg, RING)
@@ -182,12 +182,12 @@ def test_stage_specific_centroid_targets(state, expected):
 
 @pytest.mark.parametrize(("state", "expected"), [
     (APPROACH, -0.2),
-    (MERGE, -0.2),
+    (MERGE, 0.3),
     (FOLLOW, 0.3),
     (EXIT, -0.2),
 ])
 def test_controller_selects_centroid_by_state(state, expected):
-    cfg = ControllerConfig(kp=1.0, kd=0.0, ring_feedforward=0.0)
+    cfg = ControllerConfig(entry_exit_kp=1.0, ring_kp=1.0, ring_feedforward=0.0)
     ctrl = RightOfWayController(cfg, RING)
     ctrl.m.state = state
     ctrl.m.state_t = 0.0
@@ -195,6 +195,23 @@ def test_controller_selects_centroid_by_state(state, expected):
     cmd = ctrl.step(Perception(t=2.0, entry_exit_centroid=-0.2, ring_centroid=0.3))
 
     assert cmd.steering == pytest.approx(expected)
+
+
+def test_entry_exit_and_ring_use_independent_pid_gains_and_history():
+    cfg = ControllerConfig(entry_exit_kp=0.5, entry_exit_ki=0.2, entry_exit_kd=0.0,
+                           ring_kp=1.0, ring_ki=0.0, ring_kd=0.0,
+                           ring_feedforward=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+
+    approach = ctrl.step(Perception(t=1.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+    ctrl.m.state = FOLLOW
+    ring = ctrl.step(Perception(t=2.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+    ctrl.m.state = APPROACH
+    approach_again = ctrl.step(Perception(t=3.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+
+    assert approach.steering == pytest.approx(0.1)
+    assert ring.steering == pytest.approx(0.4)
+    assert approach_again.steering == pytest.approx(0.1 + 0.2 * 0.2)
 
 
 def test_stops_if_the_active_color_line_is_missing():
