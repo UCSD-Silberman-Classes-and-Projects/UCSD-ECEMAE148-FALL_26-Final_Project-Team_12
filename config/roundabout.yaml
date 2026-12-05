@@ -20,34 +20,34 @@ right_of_way_node:
     ok_scans: 3
     rolling_entry: false
     # ---- speeds (m/s) and the throttle calibration
-    cruise: 0.2
-    creep: 0.1
-    throttle_per_mps: 0.25   # linear.x per m/s: see "Calibrate the throttle" in the README
-    min_throttle: 0.12
-    max_throttle: 0.2
+    cruise: 0.1
+    creep: 0.05
+    throttle_per_mps: 2.0   # linear.x per m/s: see "Calibrate the throttle" in the README
+    min_throttle: 0.05
+    max_throttle: 0.15
     # ---- yield line and exit mark, as image rows from tape_detector_node (0 = top, 1 = bottom)
     slow_row: 0.60
     stop_row: 0.85                  # arm final creep when the visible line reaches this row
-    yield_line_extra_creep_s: 0.0  # creep this long after the line leaves view; 0 = stop immediately
-    exit_row: 0.70
+    yield_line_extra_creep_s: 3.0  # creep this long after the line leaves view; 0 = stop immediately
+    exit_row: 0.50
     # ---- steering (course convention: positive = right)
     steering_sign: 1.0
     entry_exit_kp: 0.8
     entry_exit_ki: 0.0
     entry_exit_kd: 0.1
-    ring_kp: 1.6
+    ring_kp: 1.1
     ring_ki: 0.0
-    ring_kd: 0.1
+    ring_kd: 0.4
     approach_centroid_steering: false  # false: keep the wheels straight while approaching
     approach_centroid_target: -0.10  # negative: keep the detected line left of image centre
-    merge_centroid_target: -0.10
+    merge_centroid_target: 0.0
     ring_centroid_target: 0.0        # track the line itself while circulating
     exit_centroid_target: -0.10      # applies after the timed exit steering turn
     ring_feedforward: 0.0     # zero to track the line itself; add bias only after track testing
-    merge_steer: 0.6         # 0 = let the lane follower steer onto the ring
-    merge_steer_time: 0.5
+    merge_steer: 0.4         # 0 = let the lane follower steer onto the ring
+    merge_steer_time: 0.1
     exit_steer: 0.6          # right turn at the exit mark
-    exit_turn_time: 1.0
+    exit_turn_time: 1.2
     # ---- following and distances (m)
     gap0: 0.35
     headway: 0.8
@@ -73,13 +73,13 @@ centroid_detector_node:
     ring_hsv_lo: [0, 0, 240]
     ring_hsv_hi: [179, 35, 255]
     camera_centerline: 0.5000
-    crop_width: 0.7000
-    roi_top: 0.5000
-    roi_bottom: 0.9000
+    crop_width: 1.000
+    roi_top: 0.0
+    roi_bottom: 1.000
     min_row_pixels: 3
     min_valid_rows: 20
     mask_every_n: 10
-    show_gui: true
+    show_gui: false
     save_config_path: "config/roundabout.yaml"
 
 tape_detector_node:
@@ -90,8 +90,8 @@ tape_detector_node:
     exit_hsv_lo: [31, 25, 199] # blue tape
     exit_hsv_hi: [48, 59, 255]
     min_fraction: 0.1200
-    roi_width: 0.6000
+    roi_width: 1.000
     exit_min_area_fraction: 0.0050 # minimum connected blue component area as a fraction of its cropped image
     exit_roi_width: 0.9000 # fraction of image width searched for the exit marker
-    show_gui: true                 # set false when running without a display
+    show_gui: false                 # set false when running without a display
     save_config_path: "config/roundabout.yaml"
