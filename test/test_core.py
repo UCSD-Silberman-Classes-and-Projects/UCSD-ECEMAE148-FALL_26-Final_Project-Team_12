@@ -4,10 +4,11 @@ import math
 import numpy as np
 import pytest
 
-from roundabout_row.core import (DONE, EXIT, FOLLOW, MERGE, YIELD, ControllerConfig, Perception,
+from roundabout_row.core import (APPROACH, DONE, EXIT, FOLLOW, MERGE, YIELD, ControllerConfig, Perception,
                                  RightOfWayController, Ring, RingTracker, follow_speed, front_clearance,
                                  lead_distance, remaining_angles, scan_to_xy, should_go, zone_busy)
 from roundabout_row.core.hindsight import GapModel, hindsight_labels, train
+from roundabout_row.core.vision import centroid_from_mask
 
 RING = Ring()
 
@@ -148,6 +149,95 @@ def test_follow_speed():
     assert follow_speed(5.0, 0.8) == 0.8
 
 
+def test_centroid_from_mask_returns_line_error_or_none():
+    mask = np.zeros((100, 100), dtype=np.uint8)
+    mask[55:95, 60:65] = 255
+
+    assert centroid_from_mask(mask, camera_centerline=0.5, crop_width=1.0,
+                              roi_top=0.5, roi_bottom=0.95,
+                              min_row_pixels=3, min_valid_rows=5) == pytest.approx(0.24)
+    assert centroid_from_mask(np.zeros_like(mask), camera_centerline=0.5,
+                              crop_width=1.0, roi_top=0.5, roi_bottom=0.95,
+                              min_row_pixels=3, min_valid_rows=5) is None
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (APPROACH, 0.1),
+    (MERGE, 0.1),
+    (FOLLOW, 0.0),
+    (EXIT, 0.1),
+])
+def test_stage_specific_centroid_targets(state, expected):
+    cfg = ControllerConfig(entry_exit_kp=1.0, ring_kp=1.0, ring_feedforward=0.0,
+                           approach_centroid_target=-0.1, merge_centroid_target=-0.1,
+                           ring_centroid_target=0.0, exit_centroid_target=-0.1)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = state
+    ctrl.m.state_t = 0.0
+
+    cmd = ctrl.step(Perception(t=2.0, centroid=0.0))
+
+    assert cmd.steering == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (APPROACH, -0.2),
+    (MERGE, 0.3),
+    (FOLLOW, 0.3),
+    (EXIT, -0.2),
+])
+def test_controller_selects_centroid_by_state(state, expected):
+    cfg = ControllerConfig(entry_exit_kp=1.0, ring_kp=1.0, ring_feedforward=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = state
+    ctrl.m.state_t = 0.0
+
+    cmd = ctrl.step(Perception(t=2.0, entry_exit_centroid=-0.2, ring_centroid=0.3))
+
+    assert cmd.steering == pytest.approx(expected)
+
+
+def test_entry_exit_and_ring_use_independent_pid_gains_and_history():
+    cfg = ControllerConfig(entry_exit_kp=0.5, entry_exit_ki=0.2, entry_exit_kd=0.0,
+                           ring_kp=1.0, ring_ki=0.0, ring_kd=0.0,
+                           ring_feedforward=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+
+    approach = ctrl.step(Perception(t=1.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+    ctrl.m.state = FOLLOW
+    ring = ctrl.step(Perception(t=2.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+    ctrl.m.state = APPROACH
+    approach_again = ctrl.step(Perception(t=3.0, entry_exit_centroid=0.2, ring_centroid=0.4))
+
+    assert approach.steering == pytest.approx(0.1)
+    assert ring.steering == pytest.approx(0.4)
+    assert approach_again.steering == pytest.approx(0.1 + 0.2 * 0.2)
+
+
+@pytest.mark.parametrize(("enabled", "expected"), [(True, 0.3), (False, 0.0)])
+def test_approach_centroid_steering_can_be_disabled(enabled, expected):
+    cfg = ControllerConfig(approach_centroid_steering=enabled, entry_exit_kp=1.0,
+                           entry_exit_ki=0.0, entry_exit_kd=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+
+    cmd = ctrl.step(Perception(t=1.0, entry_exit_centroid=0.3))
+
+    assert cmd.steering == pytest.approx(expected)
+
+
+def test_stops_if_the_active_color_line_is_missing():
+    ctrl = RightOfWayController(ControllerConfig(), RING)
+    ctrl.m.state = FOLLOW
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+    ctrl.m.speed = 0.5
+
+    cmd = ctrl.step(Perception(t=0.1, entry_exit_centroid=-0.2, ring_centroid=None))
+
+    assert cmd.speed < 0.5
+    assert cmd.stopped_by == "steering line not detected"
+
+
 # ---------------------------------------------------------------- state machine
 
 class Bench:
@@ -178,26 +268,91 @@ class Bench:
                                             yield_line=self.yield_line, exit_mark=self.exit_mark, enabled=enabled))
         return cmd
 
+    def approach_to_yield(self):
+        self.yield_line = 0.9
+        self.tick()
+        self.yield_line = None
+
 
 def test_stops_at_the_yield_line_and_waits_while_a_car_is_close():
     b = Bench(car_deg=130, car_speed=1.0)            # 50 degrees upstream, about 1.1 s away
     b.yield_line = 0.7
     assert b.tick(5).speed > 0
     b.yield_line = 0.9
+    b.tick()
+    b.yield_line = None
     cmd = b.tick(20)
     assert cmd.state == YIELD and cmd.speed == 0.0
 
 
+def test_yield_line_dropout_stops_immediately_or_after_configured_creep():
+    b = Bench()
+    b.yield_line = 0.84
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick().state == APPROACH
+
+    b.yield_line = 0.9
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick().state == YIELD
+
+    b = Bench(ControllerConfig(yield_line_extra_creep_s=0.2))
+    b.yield_line = 0.9
+    assert b.tick().state == APPROACH
+    b.yield_line = None
+    assert b.tick(4).state == APPROACH
+    assert b.tick().state == YIELD
+
+
+def test_approach_creep_continues_without_centroid_when_steering_is_disabled():
+    def controller_at_dropout(extra_creep_s):
+        ctrl = RightOfWayController(ControllerConfig(
+            approach_centroid_steering=False,
+            yield_line_extra_creep_s=extra_creep_s,
+        ), RING)
+        ctrl.step(Perception(t=0.05, yield_line=0.9, centroid=None))
+        return ctrl
+
+    short = controller_at_dropout(0.1)
+    long = controller_at_dropout(0.3)
+
+    short.step(Perception(t=0.1, yield_line=None, centroid=None))
+    long.step(Perception(t=0.1, yield_line=None, centroid=None))
+    short_cmd = short.step(Perception(t=0.2, yield_line=None, centroid=None))
+    long_cmd = long.step(Perception(t=0.2, yield_line=None, centroid=None))
+
+    assert short_cmd.state == YIELD
+    assert long_cmd.state == APPROACH
+    assert long_cmd.speed > 0.0
+    assert long_cmd.stopped_by is None
+
+
+def test_forced_merge_steer_does_not_require_centroid():
+    ctrl = RightOfWayController(ControllerConfig(merge_steer=0.4, merge_steer_time=0.1), RING)
+    ctrl.m.state = MERGE
+    ctrl.m.go_t = 0.0
+    ctrl.m.last_t = 0.0
+
+    forced_cmd = ctrl.step(Perception(t=0.05, centroid=None))
+    after_forced_steer_cmd = ctrl.step(Perception(t=0.15, centroid=None))
+
+    assert forced_cmd.steering == pytest.approx(0.4)
+    assert forced_cmd.stopped_by is None
+    assert forced_cmd.speed > 0.0
+    assert after_forced_steer_cmd.stopped_by == "steering line not detected"
+
+
 def test_goes_when_the_ring_is_empty():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     cmd = b.tick(40)
     assert cmd.state == MERGE and cmd.speed > 0
 
 
 def test_needs_three_go_scans_after_warmup_and_settle():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     states = [b.tick().state for _ in range(40)]
     first_merge = states.index(MERGE)
     assert first_merge * 0.05 >= 0.3 + 0.1 * 6         # settle, then 7 scans: 5 warm-up, of which the last starts the 3 go scans
@@ -205,7 +360,7 @@ def test_needs_three_go_scans_after_warmup_and_settle():
 
 def test_abort_only_inside_the_commit_window():
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.car_deg, b.car_speed = 175, 0.5                # a car appears right at our entry
@@ -213,7 +368,7 @@ def test_abort_only_inside_the_commit_window():
     assert cmd.state == YIELD
 
     b = Bench()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -225,7 +380,7 @@ def test_abort_only_inside_the_commit_window():
 def test_following_stays_on_while_exiting():
     cfg = ControllerConfig()
     b = Bench(cfg)
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -244,7 +399,7 @@ def test_following_stays_on_while_exiting():
 def test_exit_ends_by_distance_not_time():
     cfg = ControllerConfig()
     b = Bench(cfg)
-    b.yield_line = 0.9
+    b.approach_to_yield()
     while b.tick().state != MERGE:
         pass
     b.yield_line = None
@@ -273,7 +428,7 @@ def test_hold_to_run_and_obstacle_stop():
 
 def test_observe_only_never_enters():
     b = Bench(ControllerConfig(observe_only=True))
-    b.yield_line = 0.9
+    b.approach_to_yield()
     assert b.tick(100).state == YIELD
 
 
@@ -283,7 +438,7 @@ def test_learned_model_can_only_veto():
             return 0.0
     b = Bench(car_deg=300, car_speed=0.3)            # far away, slow: the rule says go
     b.ctrl.gap_model = Never()
-    b.yield_line = 0.9
+    b.approach_to_yield()
     assert b.tick(60).state == YIELD
 
 

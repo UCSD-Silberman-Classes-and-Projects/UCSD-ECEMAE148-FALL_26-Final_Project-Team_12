@@ -23,9 +23,11 @@ setup(
     entry_points={
         "console_scripts": [
             "right_of_way_node = roundabout_row.nodes.right_of_way_node:main",
+            "centroid_detector_node = roundabout_row.nodes.centroid_detector_node:main",
             "tape_detector_node = roundabout_row.nodes.tape_detector_node:main",
             "ring_check = roundabout_row.nodes.ring_check:main",
             "sim_bridge_node = roundabout_row.nodes.sim_bridge_node:main",
+            "hardware_vesc_twist_node = roundabout_row.nodes.vesc_twist_node:main",
         ],
     },
 )

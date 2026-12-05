@@ -24,9 +24,10 @@ class ControllerConfig:
     creep: float = 0.3                # speed once the yield line is close
     accel: float = 1.0
     decel: float = 3.0
-    # yield line, as the image row of the tape band (0 = top, 1 = bottom)
+    # image rows (0 = top, 1 = bottom); stop_row arms the off-screen stop behavior
     slow_row: float = 0.60
     stop_row: float = 0.85
+    yield_line_extra_creep_s: float = 0.0
     settle_time: float = 0.3          # stand still this long before trusting the LiDAR transform
     # gap rule
     t_clear: float = 1.8              # s, standstill at the line to clear of the zone: measure it
@@ -38,8 +39,17 @@ class ControllerConfig:
     merge_steer: float = 0.0          # fixed steering while merging (0 = use the lane follower)
     merge_steer_time: float = 0.8
     # lane following (course convention: positive steering = right)
-    kp: float = 0.8
-    kd: float = 0.0
+    entry_exit_kp: float = 0.8
+    entry_exit_ki: float = 0.0
+    entry_exit_kd: float = 0.0
+    ring_kp: float = 0.8
+    ring_ki: float = 0.0
+    ring_kd: float = 0.0
+    approach_centroid_steering: bool = True
+    approach_centroid_target: float = 0.0
+    merge_centroid_target: float = 0.0
+    ring_centroid_target: float = 0.0
+    exit_centroid_target: float = 0.0
     ring_feedforward: float = -0.25   # constant left steer on the counter-clockwise ring
     # following
     gap0: float = 0.35
@@ -64,11 +74,19 @@ class Perception:
 
     t: float
     scan_xy: Optional[np.ndarray] = None   # a new LiDAR scan in the car frame, or None if no new scan
-    centroid: Optional[float] = None       # lane error from the course's lane_detection_node, -1..1
+    centroid: Optional[float] = None       # legacy single-centroid input used by the simulator
+    entry_exit_centroid: Optional[float] = None
+    ring_centroid: Optional[float] = None
     yield_line: Optional[float] = None     # image row of the orange band
     exit_mark: Optional[float] = None      # image row of the exit-mark band
     enabled: bool = True                   # hold-to-run button
     policy_p_safe: Optional[float] = None  # optional learned model; it can only veto
+
+
+@dataclass
+class _PIDMemory:
+    err_prev: Optional[float] = None
+    integral: float = 0.0
 
 
 @dataclass
@@ -99,8 +117,11 @@ class _Memory:
     go_dist: float = 0.0
     exit_dist: float = 0.0
     last_t: Optional[float] = None
-    err_prev: Optional[float] = None
+    entry_exit_pid: _PIDMemory = field(default_factory=_PIDMemory)
+    ring_pid: _PIDMemory = field(default_factory=_PIDMemory)
     steer: float = 0.0
+    yield_line_near_bottom: bool = False
+    yield_line_lost_t: Optional[float] = None
     notes: list = field(default_factory=list)
 
 
@@ -132,12 +153,30 @@ class RightOfWayController:
             return m.go_t is not None and t - m.go_t < self.cfg.commit_time   # can still abort
         return self.cfg.rolling_entry and m.state == APPROACH
 
-    def _lane_steer(self, p: Perception, dt: float, feedforward: float) -> float:
-        if p.centroid is None:
+    def _centroid_for_state(self, p: Perception) -> Optional[float]:
+        if p.entry_exit_centroid is None and p.ring_centroid is None:
+            return p.centroid
+        if self.m.state in (MERGE, FOLLOW):
+            return p.ring_centroid
+        if self.m.state in (APPROACH, YIELD, EXIT):
+            return p.entry_exit_centroid
+        return None
+
+    def _lane_steer(self, centroid: Optional[float], dt: float, feedforward: float,
+                    centroid_target: float, pid: _PIDMemory, kp: float, ki: float, kd: float) -> float:
+        if centroid is None:
+            pid.err_prev = None
             return self.m.steer
-        de = 0.0 if self.m.err_prev is None or dt <= 0 else (p.centroid - self.m.err_prev) / dt
-        self.m.err_prev = p.centroid
-        return float(np.clip(self.cfg.kp * p.centroid + self.cfg.kd * de + feedforward, -1.0, 1.0))
+        error = centroid - centroid_target
+        de = 0.0 if pid.err_prev is None or dt <= 0 else (error - pid.err_prev) / dt
+        pid.err_prev = error
+
+        integral = pid.integral + error * max(0.0, dt)
+        raw = kp * error + ki * integral + kd * de + feedforward
+        if -1.0 <= raw <= 1.0 or (raw > 1.0 and error < 0.0) or (raw < -1.0 and error > 0.0):
+            pid.integral = integral
+            raw = kp * error + ki * pid.integral + kd * de + feedforward
+        return float(np.clip(raw, -1.0, 1.0))
 
     def _decide(self) -> bool:
         cfg, est = self.cfg, self.m.est
@@ -172,11 +211,23 @@ class RightOfWayController:
             if cfg.rolling_entry and m.ok >= cfg.ok_scans and p.yield_line is not None and p.yield_line >= cfg.slow_row:
                 m.go_t, m.go_dist = t, m.dist
                 self._goto(MERGE, t, f"rolling entry: gap {self._gap_text()}")
+            elif m.yield_line_near_bottom:
+                if p.yield_line is None:
+                    if m.yield_line_lost_t is None:
+                        m.yield_line_lost_t = t
+                    if t - m.yield_line_lost_t + 1e-9 >= cfg.yield_line_extra_creep_s:
+                        target = 0.0
+                        self._goto(YIELD, t, "yield line left the camera view")
+                        m.stop_t, m.ok = None, 0
+                        self.tracker.reset()
+                    else:
+                        target = cfg.creep
+                else:
+                    m.yield_line_lost_t = None
+                    target = cfg.creep
             elif p.yield_line is not None and p.yield_line >= cfg.stop_row:
-                target = 0.0
-                self._goto(YIELD, t, "at the yield line")
-                m.stop_t, m.ok = None, 0
-                self.tracker.reset()
+                m.yield_line_near_bottom = True
+                target = cfg.creep
             elif p.yield_line is not None and p.yield_line >= cfg.slow_row:
                 target = cfg.creep
         elif m.state == YIELD:
@@ -204,6 +255,8 @@ class RightOfWayController:
         if m.state == DONE:
             target = 0.0
 
+        centroid = self._centroid_for_state(p)
+
         # 3. following stays on around the ring and through the exit turn. While merging the car is
         #    still turning onto the ring, the ring-centre assumption of lead_distance does not hold
         #    yet, and the front corridor check below covers it.
@@ -211,21 +264,49 @@ class RightOfWayController:
         if following:
             target = min(target, follow_speed(m.lead, cfg.cruise, cfg.gap0, cfg.headway))
 
+        forced_merge_steer = (
+            m.state == MERGE and cfg.merge_steer != 0.0
+            and since_go is not None and since_go < cfg.merge_steer_time
+        )
+
         # 4. steering
-        if m.state == MERGE and cfg.merge_steer != 0.0 and since_go is not None and since_go < cfg.merge_steer_time:
+        if m.state == APPROACH and not cfg.approach_centroid_steering:
+            steer = 0.0
+        elif forced_merge_steer:
             steer = cfg.merge_steer
         elif m.state == EXIT and t - m.state_t < cfg.exit_turn_time:
             steer = cfg.exit_steer
         else:
             if m.state == FOLLOW:
                 steer_ff = cfg.ring_feedforward
-            steer = self._lane_steer(p, dt, steer_ff)
+            ring_pid = m.state in (MERGE, FOLLOW)
+            centroid_target = {
+                APPROACH: cfg.approach_centroid_target,
+                YIELD: cfg.approach_centroid_target,
+                MERGE: cfg.merge_centroid_target,
+                FOLLOW: cfg.ring_centroid_target,
+                EXIT: cfg.exit_centroid_target,
+            }.get(m.state, 0.0)
+            if ring_pid:
+                steer = self._lane_steer(centroid, dt, steer_ff, centroid_target, m.ring_pid,
+                                         cfg.ring_kp, cfg.ring_ki, cfg.ring_kd)
+            else:
+                steer = self._lane_steer(centroid, dt, steer_ff, centroid_target, m.entry_exit_pid,
+                                         cfg.entry_exit_kp, cfg.entry_exit_ki, cfg.entry_exit_kd)
         m.steer = steer
 
         # 5. safety overrides
         stopped_by = None
+        line_required = (
+            (m.state == APPROACH and cfg.approach_centroid_steering)
+            or (m.state == MERGE and not forced_merge_steer)
+            or m.state == FOLLOW
+            or (m.state == EXIT and t - m.state_t >= cfg.exit_turn_time)
+        )
         if not p.enabled:
             target, stopped_by = 0.0, "hold-to-run released"
+        elif line_required and centroid is None:
+            target, stopped_by = 0.0, "steering line not detected"
         elif m.front is not None and m.front < cfg.front_stop and m.state != YIELD:
             target, stopped_by = 0.0, f"obstacle {m.front:.2f} m ahead"
 
