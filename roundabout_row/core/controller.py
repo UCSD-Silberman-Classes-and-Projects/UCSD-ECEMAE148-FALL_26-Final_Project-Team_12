@@ -264,10 +264,15 @@ class RightOfWayController:
         if following:
             target = min(target, follow_speed(m.lead, cfg.cruise, cfg.gap0, cfg.headway))
 
+        forced_merge_steer = (
+            m.state == MERGE and cfg.merge_steer != 0.0
+            and since_go is not None and since_go < cfg.merge_steer_time
+        )
+
         # 4. steering
         if m.state == APPROACH and not cfg.approach_centroid_steering:
             steer = 0.0
-        elif m.state == MERGE and cfg.merge_steer != 0.0 and since_go is not None and since_go < cfg.merge_steer_time:
+        elif forced_merge_steer:
             steer = cfg.merge_steer
         elif m.state == EXIT and t - m.state_t < cfg.exit_turn_time:
             steer = cfg.exit_steer
@@ -294,7 +299,8 @@ class RightOfWayController:
         stopped_by = None
         line_required = (
             (m.state == APPROACH and cfg.approach_centroid_steering)
-            or m.state in (MERGE, FOLLOW)
+            or (m.state == MERGE and not forced_merge_steer)
+            or m.state == FOLLOW
             or (m.state == EXIT and t - m.state_t >= cfg.exit_turn_time)
         )
         if not p.enabled:

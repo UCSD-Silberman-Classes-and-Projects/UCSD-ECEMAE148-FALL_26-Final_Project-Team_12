@@ -328,6 +328,21 @@ def test_approach_creep_continues_without_centroid_when_steering_is_disabled():
     assert long_cmd.stopped_by is None
 
 
+def test_forced_merge_steer_does_not_require_centroid():
+    ctrl = RightOfWayController(ControllerConfig(merge_steer=0.4, merge_steer_time=0.1), RING)
+    ctrl.m.state = MERGE
+    ctrl.m.go_t = 0.0
+    ctrl.m.last_t = 0.0
+
+    forced_cmd = ctrl.step(Perception(t=0.05, centroid=None))
+    after_forced_steer_cmd = ctrl.step(Perception(t=0.15, centroid=None))
+
+    assert forced_cmd.steering == pytest.approx(0.4)
+    assert forced_cmd.stopped_by is None
+    assert forced_cmd.speed > 0.0
+    assert after_forced_steer_cmd.stopped_by == "steering line not detected"
+
+
 def test_goes_when_the_ring_is_empty():
     b = Bench()
     b.approach_to_yield()
