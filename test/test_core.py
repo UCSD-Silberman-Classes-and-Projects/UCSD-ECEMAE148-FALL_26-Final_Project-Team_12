@@ -305,6 +305,29 @@ def test_yield_line_dropout_stops_immediately_or_after_configured_creep():
     assert b.tick().state == YIELD
 
 
+def test_approach_creep_continues_without_centroid_when_steering_is_disabled():
+    def controller_at_dropout(extra_creep_s):
+        ctrl = RightOfWayController(ControllerConfig(
+            approach_centroid_steering=False,
+            yield_line_extra_creep_s=extra_creep_s,
+        ), RING)
+        ctrl.step(Perception(t=0.05, yield_line=0.9, centroid=None))
+        return ctrl
+
+    short = controller_at_dropout(0.1)
+    long = controller_at_dropout(0.3)
+
+    short.step(Perception(t=0.1, yield_line=None, centroid=None))
+    long.step(Perception(t=0.1, yield_line=None, centroid=None))
+    short_cmd = short.step(Perception(t=0.2, yield_line=None, centroid=None))
+    long_cmd = long.step(Perception(t=0.2, yield_line=None, centroid=None))
+
+    assert short_cmd.state == YIELD
+    assert long_cmd.state == APPROACH
+    assert long_cmd.speed > 0.0
+    assert long_cmd.stopped_by is None
+
+
 def test_goes_when_the_ring_is_empty():
     b = Bench()
     b.approach_to_yield()

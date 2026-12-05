@@ -292,8 +292,11 @@ class RightOfWayController:
 
         # 5. safety overrides
         stopped_by = None
-        line_required = m.state in (APPROACH, MERGE, FOLLOW) or (
-            m.state == EXIT and t - m.state_t >= cfg.exit_turn_time)
+        line_required = (
+            (m.state == APPROACH and cfg.approach_centroid_steering)
+            or m.state in (MERGE, FOLLOW)
+            or (m.state == EXIT and t - m.state_t >= cfg.exit_turn_time)
+        )
         if not p.enabled:
             target, stopped_by = 0.0, "hold-to-run released"
         elif line_required and centroid is None:
