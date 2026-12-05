@@ -144,9 +144,9 @@ class RightOfWayController:
     def _centroid_for_state(self, p: Perception) -> Optional[float]:
         if p.entry_exit_centroid is None and p.ring_centroid is None:
             return p.centroid
-        if self.m.state == FOLLOW:
+        if self.m.state in (MERGE, FOLLOW):
             return p.ring_centroid
-        if self.m.state in (APPROACH, YIELD, MERGE, EXIT):
+        if self.m.state in (APPROACH, YIELD, EXIT):
             return p.entry_exit_centroid
         return None
 
@@ -256,7 +256,7 @@ class RightOfWayController:
             centroid_target = {
                 APPROACH: cfg.approach_centroid_target,
                 YIELD: cfg.approach_centroid_target,
-                MERGE: cfg.merge_centroid_target,
+                MERGE: cfg.ring_centroid_target,
                 FOLLOW: cfg.ring_centroid_target,
                 EXIT: cfg.exit_centroid_target,
             }.get(m.state, 0.0)
