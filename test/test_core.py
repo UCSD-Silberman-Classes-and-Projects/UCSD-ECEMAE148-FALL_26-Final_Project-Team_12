@@ -211,6 +211,8 @@ def test_stage_specific_centroid_targets(state, expected):
     ctrl = RightOfWayController(cfg, RING)
     ctrl.m.state = state
     ctrl.m.state_t = 0.0
+    if state == EXIT:
+        ctrl.m.exit_turn_elapsed = cfg.exit_turn_time
 
     cmd = ctrl.step(Perception(t=2.0, centroid=0.0))
 
@@ -228,6 +230,8 @@ def test_controller_selects_centroid_by_state(state, expected):
     ctrl = RightOfWayController(cfg, RING)
     ctrl.m.state = state
     ctrl.m.state_t = 0.0
+    if state == EXIT:
+        ctrl.m.exit_turn_elapsed = cfg.exit_turn_time
 
     cmd = ctrl.step(Perception(t=2.0, entry_exit_centroid=-0.2, ring_centroid=0.3))
 
@@ -431,6 +435,34 @@ def test_following_stays_on_while_exiting():
     b.extra = np.array([[RING.r_mid * math.cos(a), RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
     cmd = b.tick(20)
     assert cmd.speed == 0.0
+
+
+def test_exit_turn_timer_pauses_while_following_holds_the_car():
+    cfg = ControllerConfig(cruise=0.5, accel=10.0, decel=10.0,
+                           gap0=0.35, headway=0.8, lidar_to_front=0.2,
+                           exit_turn_time=0.2, exit_steer=0.6,
+                           exit_centroid_target=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = EXIT
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+    ctrl.m.speed = 0.5
+
+    arc = 0.4  # 0.2 m bumper gap: following holds the car stopped
+    a = -math.pi / 2 + arc / RING.r_mid
+    lead_points = np.array([[RING.r_mid * math.cos(a),
+                             RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
+    for t in (0.1, 0.2, 0.3, 0.4):
+        cmd = ctrl.step(Perception(t=t, scan_xy=lead_points, entry_exit_centroid=0.0))
+        assert cmd.speed == 0.0
+        assert cmd.steering == pytest.approx(cfg.exit_steer)
+
+    cmd = ctrl.step(Perception(t=0.5, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(cfg.exit_steer)
+    cmd = ctrl.step(Perception(t=0.6, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(cfg.exit_steer)
+    cmd = ctrl.step(Perception(t=0.7, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(0.0)
 
 
 def test_exit_ends_by_distance_not_time():
