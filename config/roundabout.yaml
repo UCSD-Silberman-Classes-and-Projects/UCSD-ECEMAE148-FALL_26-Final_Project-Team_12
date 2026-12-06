@@ -47,7 +47,7 @@ right_of_way_node:
     merge_steer: 0.4         # 0 = let the lane follower steer onto the ring
     merge_steer_time: 0.7
     exit_steer: 0.6          # right turn at the exit mark
-    exit_turn_time: 0.0         # commanded-motion seconds; pauses while the car is stopped
+    exit_turn_time: 0.5         # commanded-motion seconds; pauses while the car is stopped
     # ---- following and distances (m)
     gap0: 1.25
     headway: 2.0
