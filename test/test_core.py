@@ -77,6 +77,43 @@ def test_lead_distance_on_the_ring():
     assert lead_distance(np.zeros((0, 2)), ring) is None
 
 
+@pytest.mark.parametrize(("num_returns", "min_points", "detected"), [
+    (1, 1, True),
+    (2, 2, True),
+    (2, 3, False),
+])
+def test_lead_distance_minimum_returns_is_configurable(num_returns, min_points, detected):
+    arc = 0.8
+    a = -math.pi / 2 + arc / RING.r_mid
+    point = [RING.r_mid * math.cos(a), RING.r_mid + RING.r_mid * math.sin(a)]
+    pts = np.array([point] * num_returns)
+
+    lead = lead_distance(pts, RING, lidar_to_front=0.2, min_points=min_points)
+
+    if detected:
+        assert lead == pytest.approx(arc - 0.2, abs=0.01)
+    else:
+        assert lead is None
+
+
+def test_controller_uses_configured_lead_return_count():
+    cfg = ControllerConfig(cruise=0.8, gap0=0.35, headway=0.8,
+                           lead_min_points=1, lidar_to_front=0.2, decel=3.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = FOLLOW
+    ctrl.m.speed = 0.5
+    ctrl.m.last_t = 0.0
+
+    arc = 0.7
+    a = -math.pi / 2 + arc / RING.r_mid
+    point = np.array([[RING.r_mid * math.cos(a),
+                       RING.r_mid + RING.r_mid * math.sin(a)]])
+    cmd = ctrl.step(Perception(t=0.1, scan_xy=point, centroid=0.0))
+
+    assert cmd.lead == pytest.approx(arc - cfg.lidar_to_front, abs=0.01)
+    assert cmd.speed == pytest.approx(0.2)
+
+
 def test_front_clearance_corridor():
     pts = np.array([[0.5, 0.0], [0.3, 0.5]])
     assert front_clearance(pts, lidar_to_front=0.2) == pytest.approx(0.3)

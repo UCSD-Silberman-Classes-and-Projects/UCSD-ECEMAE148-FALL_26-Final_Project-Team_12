@@ -54,6 +54,7 @@ class ControllerConfig:
     # following
     gap0: float = 0.35
     headway: float = 0.8
+    lead_min_points: int = 3
     # exit
     min_exit_time: float = 1.2        # s after the go before the exit mark counts
     exit_row: float = 0.70
@@ -195,7 +196,8 @@ class RightOfWayController:
         new_estimate = False
         if p.scan_xy is not None:
             m.front = front_clearance(p.scan_xy, cfg.lidar_to_front, cfg.half_width)
-            m.lead = lead_distance(p.scan_xy, self.ring, cfg.lidar_to_front)
+            m.lead = lead_distance(p.scan_xy, self.ring, cfg.lidar_to_front,
+                                   min_points=cfg.lead_min_points)
             if self._tracking(t):
                 m.est = self.tracker.update(t, remaining_angles(p.scan_xy, self.ring))
                 new_estimate = True

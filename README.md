@@ -33,6 +33,8 @@ You measure it on the floor.
 **Following.**
 On the ring the speed is `min(cruise, (gap - 0.35 m) / headway)`, where gap is the bumper-to-bumper distance along the lane.
 If the human car slows, the RoboCar slows; if it stops, the RoboCar stops 0.35 m behind it.
+Lead detection requires three LiDAR returns in the ring lane by default. Set `lead_min_points` in
+`config/roundabout.yaml` to `2` or `1` for a sparser LiDAR scan; lower values are more sensitive to stray returns.
 
 **Safety.**
 A car-wide corridor in front of the bumper forces a stop at 0.15 m.

@@ -51,6 +51,7 @@ right_of_way_node:
     # ---- following and distances (m)
     gap0: 0.75
     headway: 2.0
+    lead_min_points: 2    # qualifying LiDAR returns required to detect a lead object; lower is more sensitive
     merge_dist: 1.0
     exit_run_dist: 1.6
     front_stop: 0.15
