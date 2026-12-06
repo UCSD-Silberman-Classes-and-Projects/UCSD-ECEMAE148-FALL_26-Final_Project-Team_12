@@ -54,6 +54,7 @@ class ControllerConfig:
     # following
     gap0: float = 0.35
     headway: float = 0.8
+    follow_during_exit: bool = True
     lead_min_points: int = 3
     # exit
     min_exit_time: float = 1.2        # s after the go before the exit mark counts
@@ -269,7 +270,7 @@ class RightOfWayController:
             m.state == EXIT and m.exit_turn_elapsed + 1e-9 < cfg.exit_turn_time
         )
         following = m.state == FOLLOW or exit_turn_active
-        if following:
+        if m.state == FOLLOW or (exit_turn_active and cfg.follow_during_exit):
             target = min(target, follow_speed(m.lead, cfg.cruise, cfg.gap0, cfg.headway))
 
         forced_merge_steer = (

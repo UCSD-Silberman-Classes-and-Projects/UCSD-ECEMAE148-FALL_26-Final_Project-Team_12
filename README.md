@@ -205,6 +205,8 @@ Do these in order. Each takes a few minutes.
    Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
    Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit. The exit-turn timer
    counts commanded-motion time and pauses while the controller commands a stop.
+   `follow_during_exit: false` disables the lead-gap speed limit during that timed turn; the
+   front-obstacle stop and other safety checks remain active.
    The entry/exit line and roundabout line have independent PID gains: tune `entry_exit_kp`, `entry_exit_ki`,
    and `entry_exit_kd` for APPROACH, YIELD and EXIT line following, and `ring_kp`, `ring_ki`, and `ring_kd`
    for MERGE and FOLLOW. Both integral gains default to `0.0`; start with P/D and increase I only if persistent

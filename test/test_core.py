@@ -465,6 +465,29 @@ def test_exit_turn_timer_pauses_while_following_holds_the_car():
     assert cmd.steering == pytest.approx(0.0)
 
 
+@pytest.mark.parametrize(("follow_during_exit", "expected_speed"), [
+    (True, 0.0),
+    (False, 0.5),
+])
+def test_exit_following_speed_limit_is_configurable(follow_during_exit, expected_speed):
+    cfg = ControllerConfig(cruise=0.5, accel=10.0, decel=10.0,
+                           gap0=0.35, headway=0.8, lidar_to_front=0.2,
+                           exit_turn_time=1.0, follow_during_exit=follow_during_exit)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = EXIT
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+
+    arc = 0.4  # 0.2 m bumper gap
+    a = -math.pi / 2 + arc / RING.r_mid
+    lead_points = np.array([[RING.r_mid * math.cos(a),
+                             RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
+    cmd = ctrl.step(Perception(t=0.1, scan_xy=lead_points, entry_exit_centroid=0.0))
+
+    assert cmd.lead == pytest.approx(arc - cfg.lidar_to_front, abs=0.01)
+    assert cmd.speed == pytest.approx(expected_speed)
+
+
 def test_exit_ends_by_distance_not_time():
     cfg = ControllerConfig()
     b = Bench(cfg)
