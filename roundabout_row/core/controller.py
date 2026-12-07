@@ -54,6 +54,8 @@ class ControllerConfig:
     # following
     gap0: float = 0.35
     headway: float = 0.8
+    follow_during_exit: bool = True
+    lead_min_points: int = 3
     # exit
     min_exit_time: float = 1.2        # s after the go before the exit mark counts
     exit_row: float = 0.70
@@ -105,6 +107,7 @@ class Command:
 class _Memory:
     state: str = APPROACH
     state_t: float = 0.0
+    exit_turn_elapsed: float = 0.0
     go_t: Optional[float] = None
     stop_t: Optional[float] = None
     ok: int = 0
@@ -187,6 +190,7 @@ class RightOfWayController:
 
     def step(self, p: Perception) -> Command:
         cfg, m, t = self.cfg, self.m, p.t
+        state_at_start, speed_at_start = m.state, m.speed
         dt = 0.0 if m.last_t is None else max(0.0, t - m.last_t)
         m.last_t = t
         m.notes = []
@@ -195,7 +199,8 @@ class RightOfWayController:
         new_estimate = False
         if p.scan_xy is not None:
             m.front = front_clearance(p.scan_xy, cfg.lidar_to_front, cfg.half_width)
-            m.lead = lead_distance(p.scan_xy, self.ring, cfg.lidar_to_front)
+            m.lead = lead_distance(p.scan_xy, self.ring, cfg.lidar_to_front,
+                                   min_points=cfg.lead_min_points)
             if self._tracking(t):
                 m.est = self.tracker.update(t, remaining_angles(p.scan_xy, self.ring))
                 new_estimate = True
@@ -250,6 +255,7 @@ class RightOfWayController:
                 and p.exit_mark is not None and p.exit_mark >= cfg.exit_row:
             self._goto(EXIT, t, "exit mark seen")
             m.exit_dist = m.dist
+            m.exit_turn_elapsed = 0.0
         if m.state == EXIT and m.dist - m.exit_dist >= cfg.exit_run_dist:
             self._goto(DONE, t, "exited")
         if m.state == DONE:
@@ -260,8 +266,11 @@ class RightOfWayController:
         # 3. following stays on around the ring and through the exit turn. While merging the car is
         #    still turning onto the ring, the ring-centre assumption of lead_distance does not hold
         #    yet, and the front corridor check below covers it.
-        following = m.state == FOLLOW or (m.state == EXIT and t - m.state_t < cfg.exit_turn_time)
-        if following:
+        exit_turn_active = (
+            m.state == EXIT and m.exit_turn_elapsed + 1e-9 < cfg.exit_turn_time
+        )
+        following = m.state == FOLLOW or exit_turn_active
+        if m.state == FOLLOW or (exit_turn_active and cfg.follow_during_exit):
             target = min(target, follow_speed(m.lead, cfg.cruise, cfg.gap0, cfg.headway))
 
         forced_merge_steer = (
@@ -274,7 +283,7 @@ class RightOfWayController:
             steer = 0.0
         elif forced_merge_steer:
             steer = cfg.merge_steer
-        elif m.state == EXIT and t - m.state_t < cfg.exit_turn_time:
+        elif exit_turn_active:
             steer = cfg.exit_steer
         else:
             if m.state == FOLLOW:
@@ -301,7 +310,7 @@ class RightOfWayController:
             (m.state == APPROACH and cfg.approach_centroid_steering)
             or (m.state == MERGE and not forced_merge_steer)
             or m.state == FOLLOW
-            or (m.state == EXIT and t - m.state_t >= cfg.exit_turn_time)
+            or (m.state == EXIT and not exit_turn_active)
         )
         if not p.enabled:
             target, stopped_by = 0.0, "hold-to-run released"
@@ -318,6 +327,9 @@ class RightOfWayController:
         if target == 0.0 and m.speed < 0.05:
             m.speed = 0.0
         m.dist += m.speed * dt
+        if (state_at_start == EXIT and m.state == EXIT and exit_turn_active
+                and speed_at_start > 0.02):
+            m.exit_turn_elapsed += dt
 
         return Command(speed=m.speed, steering=steer, state=m.state, go=m.go if self._tracking(t) else None,
                        estimate=m.est, lead=m.lead if following else None,

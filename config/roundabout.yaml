@@ -28,7 +28,7 @@ right_of_way_node:
     # ---- yield line and exit mark, as image rows from tape_detector_node (0 = top, 1 = bottom)
     slow_row: 0.60
     stop_row: 0.85                  # arm final creep when the visible line reaches this row
-    yield_line_extra_creep_s: 0.6  # creep this long after the line leaves view; 0 = stop immediately
+    yield_line_extra_creep_s: 0.0  # creep this long after the line leaves view; 0 = stop immediately
     exit_row: 0.50
     # ---- steering (course convention: positive = right)
     steering_sign: 1.0
@@ -42,16 +42,18 @@ right_of_way_node:
     approach_centroid_target: -0.10  # negative: keep the detected line left of image centre
     merge_centroid_target: 0.0
     ring_centroid_target: 0.0        # track the line itself while circulating
-    exit_centroid_target: -0.10      # applies after the timed exit steering turn
+    exit_centroid_target: -0.35      # applies after the timed exit steering turn
     ring_feedforward: 0.0     # zero to track the line itself; add bias only after track testing
-    merge_steer: 0.6         # 0 = let the lane follower steer onto the ring
-    merge_steer_time: 0.5
-    exit_steer: 0.6          # right turn at the exit mark
-    exit_turn_time: 1.2
+    merge_steer: 0.4         # 0 = let the lane follower steer onto the ring
+    merge_steer_time: 0.7
+    exit_steer: 0.5          # right turn at the exit mark
+    exit_turn_time: 1.2         # commanded-motion seconds; pauses while the car is stopped
     # ---- following and distances (m)
-    gap0: 0.35
-    headway: 0.8
-    merge_dist: 1.0
+    gap0: 1.25
+    headway: 2.0
+    follow_during_exit: false  # false disables lead-gap speed limiting during the timed exit turn
+    lead_min_points: 2    # qualifying LiDAR returns required to detect a lead object; lower is more sensitive
+    merge_dist: 0.1
     exit_run_dist: 1.6
     front_stop: 0.15
     # ---- operation

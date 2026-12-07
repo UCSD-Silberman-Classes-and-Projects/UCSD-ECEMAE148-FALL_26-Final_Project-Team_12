@@ -33,6 +33,8 @@ You measure it on the floor.
 **Following.**
 On the ring the speed is `min(cruise, (gap - 0.35 m) / headway)`, where gap is the bumper-to-bumper distance along the lane.
 If the human car slows, the RoboCar slows; if it stops, the RoboCar stops 0.35 m behind it.
+Lead detection requires three LiDAR returns in the ring lane by default. Set `lead_min_points` in
+`config/roundabout.yaml` to `2` or `1` for a sparser LiDAR scan; lower values are more sensitive to stray returns.
 
 **Safety.**
 A car-wide corridor in front of the bumper forces a stop at 0.15 m.
@@ -201,7 +203,10 @@ Do these in order. Each takes a few minutes.
    Set `approach_centroid_steering: false` to keep steering straight in APPROACH; set it to `true` to follow the
    entry/exit centroid while approaching. The setting does not affect MERGE, YIELD or EXIT.
    Set `ring_feedforward: 0.0` to follow the line itself on the ring; only add a small steering bias after track testing.
-   Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit.
+   Tune `exit_steer` and `exit_turn_time` so the car leaves through the exit. The exit-turn timer
+   counts commanded-motion time and pauses while the controller commands a stop.
+   `follow_during_exit: false` disables the lead-gap speed limit during that timed turn; the
+   front-obstacle stop and other safety checks remain active.
    The entry/exit line and roundabout line have independent PID gains: tune `entry_exit_kp`, `entry_exit_ki`,
    and `entry_exit_kd` for APPROACH, YIELD and EXIT line following, and `ring_kp`, `ring_ki`, and `ring_kd`
    for MERGE and FOLLOW. Both integral gains default to `0.0`; start with P/D and increase I only if persistent

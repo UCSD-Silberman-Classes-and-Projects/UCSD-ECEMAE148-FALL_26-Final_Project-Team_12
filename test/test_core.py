@@ -77,6 +77,43 @@ def test_lead_distance_on_the_ring():
     assert lead_distance(np.zeros((0, 2)), ring) is None
 
 
+@pytest.mark.parametrize(("num_returns", "min_points", "detected"), [
+    (1, 1, True),
+    (2, 2, True),
+    (2, 3, False),
+])
+def test_lead_distance_minimum_returns_is_configurable(num_returns, min_points, detected):
+    arc = 0.8
+    a = -math.pi / 2 + arc / RING.r_mid
+    point = [RING.r_mid * math.cos(a), RING.r_mid + RING.r_mid * math.sin(a)]
+    pts = np.array([point] * num_returns)
+
+    lead = lead_distance(pts, RING, lidar_to_front=0.2, min_points=min_points)
+
+    if detected:
+        assert lead == pytest.approx(arc - 0.2, abs=0.01)
+    else:
+        assert lead is None
+
+
+def test_controller_uses_configured_lead_return_count():
+    cfg = ControllerConfig(cruise=0.8, gap0=0.35, headway=0.8,
+                           lead_min_points=1, lidar_to_front=0.2, decel=3.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = FOLLOW
+    ctrl.m.speed = 0.5
+    ctrl.m.last_t = 0.0
+
+    arc = 0.7
+    a = -math.pi / 2 + arc / RING.r_mid
+    point = np.array([[RING.r_mid * math.cos(a),
+                       RING.r_mid + RING.r_mid * math.sin(a)]])
+    cmd = ctrl.step(Perception(t=0.1, scan_xy=point, centroid=0.0))
+
+    assert cmd.lead == pytest.approx(arc - cfg.lidar_to_front, abs=0.01)
+    assert cmd.speed == pytest.approx(0.2)
+
+
 def test_front_clearance_corridor():
     pts = np.array([[0.5, 0.0], [0.3, 0.5]])
     assert front_clearance(pts, lidar_to_front=0.2) == pytest.approx(0.3)
@@ -174,6 +211,8 @@ def test_stage_specific_centroid_targets(state, expected):
     ctrl = RightOfWayController(cfg, RING)
     ctrl.m.state = state
     ctrl.m.state_t = 0.0
+    if state == EXIT:
+        ctrl.m.exit_turn_elapsed = cfg.exit_turn_time
 
     cmd = ctrl.step(Perception(t=2.0, centroid=0.0))
 
@@ -191,6 +230,8 @@ def test_controller_selects_centroid_by_state(state, expected):
     ctrl = RightOfWayController(cfg, RING)
     ctrl.m.state = state
     ctrl.m.state_t = 0.0
+    if state == EXIT:
+        ctrl.m.exit_turn_elapsed = cfg.exit_turn_time
 
     cmd = ctrl.step(Perception(t=2.0, entry_exit_centroid=-0.2, ring_centroid=0.3))
 
@@ -394,6 +435,57 @@ def test_following_stays_on_while_exiting():
     b.extra = np.array([[RING.r_mid * math.cos(a), RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
     cmd = b.tick(20)
     assert cmd.speed == 0.0
+
+
+def test_exit_turn_timer_pauses_while_following_holds_the_car():
+    cfg = ControllerConfig(cruise=0.5, accel=10.0, decel=10.0,
+                           gap0=0.35, headway=0.8, lidar_to_front=0.2,
+                           exit_turn_time=0.2, exit_steer=0.6,
+                           exit_centroid_target=0.0)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = EXIT
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+    ctrl.m.speed = 0.5
+
+    arc = 0.4  # 0.2 m bumper gap: following holds the car stopped
+    a = -math.pi / 2 + arc / RING.r_mid
+    lead_points = np.array([[RING.r_mid * math.cos(a),
+                             RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
+    for t in (0.1, 0.2, 0.3, 0.4):
+        cmd = ctrl.step(Perception(t=t, scan_xy=lead_points, entry_exit_centroid=0.0))
+        assert cmd.speed == 0.0
+        assert cmd.steering == pytest.approx(cfg.exit_steer)
+
+    cmd = ctrl.step(Perception(t=0.5, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(cfg.exit_steer)
+    cmd = ctrl.step(Perception(t=0.6, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(cfg.exit_steer)
+    cmd = ctrl.step(Perception(t=0.7, scan_xy=np.empty((0, 2)), entry_exit_centroid=0.0))
+    assert cmd.steering == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(("follow_during_exit", "expected_speed"), [
+    (True, 0.0),
+    (False, 0.5),
+])
+def test_exit_following_speed_limit_is_configurable(follow_during_exit, expected_speed):
+    cfg = ControllerConfig(cruise=0.5, accel=10.0, decel=10.0,
+                           gap0=0.35, headway=0.8, lidar_to_front=0.2,
+                           exit_turn_time=1.0, follow_during_exit=follow_during_exit)
+    ctrl = RightOfWayController(cfg, RING)
+    ctrl.m.state = EXIT
+    ctrl.m.state_t = 0.0
+    ctrl.m.last_t = 0.0
+
+    arc = 0.4  # 0.2 m bumper gap
+    a = -math.pi / 2 + arc / RING.r_mid
+    lead_points = np.array([[RING.r_mid * math.cos(a),
+                             RING.r_mid + RING.r_mid * math.sin(a)]] * 5)
+    cmd = ctrl.step(Perception(t=0.1, scan_xy=lead_points, entry_exit_centroid=0.0))
+
+    assert cmd.lead == pytest.approx(arc - cfg.lidar_to_front, abs=0.01)
+    assert cmd.speed == pytest.approx(expected_speed)
 
 
 def test_exit_ends_by_distance_not_time():
