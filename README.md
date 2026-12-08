@@ -76,7 +76,7 @@ The same decision code runs on the car, in a Python simulator and in a ROS 2 sim
 [Final presentation slides](https://docs.google.com/presentation/d/1URaxjLUWO90O-gAEiI660783S0MUAgmaf9z5V8RaRIE/edit?usp=sharing)
 
 ### Demo Video
-[Demo video](LINK_TO_DEMO_VIDEO)
+[Demo video](https://drive.google.com/file/d/1LVDS6gQCXM4_LQRfU-Cm18ddO51sok-X/view?usp=sharing)
 
 
 ## Documentation
