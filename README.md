@@ -37,7 +37,7 @@ The same decision code runs on the car, in a Python simulator and in a ROS 2 sim
 * Follows at a safe distance, then exits
 
 ### Nice to Have
-* Generative AI in the control loop: a vision-language model gives a go / wait second opinion at the yield line
+* A vision-language model gives a go / wait second opinion at the yield line
 * Simulate the roundabout with other agents first, then transfer to the real car
 * Handle a car merging at the same time
 * Second entrance or exit
