@@ -1,10 +1,91 @@
-# Roundabout Right-of-Way
+# <div align="center">Roundabout Right-of-Way Negotiation</div>
+### <div align="center">ECE/MAE 148 Final Project</div>
+#### <div align="center">Team 12 Fall 2026</div>
 
-A RoboCar that shares a taped roundabout with a human-driven RC car.
-It pulls up to the yield line, waits until the gap is long enough, enters, keeps a safe distance behind the human car whatever it does, and exits.
-This is the code for MAE/ECE 148 Team 12: a ROS 2 package for the course RoboCar, a simulator that runs the same decision code, and the tools to calibrate and test it.
+<div align="center"><img src="docs/media/car.webp" alt="Our RoboCar on the taped roundabout" width="600"></div>
 
-## How it works
+## Team Members
+
+Ethan Modigh - MAE
+
+Ryan Teck - MAE
+
+Gabriel Guan - MAE
+
+Richard Kim - ECE
+
+Lucas Yeykelis - DSC
+
+<hr>
+
+## Abstract
+
+Our RoboCar shares a taped single-lane roundabout with a human-driven RC car and negotiates right-of-way on its own.
+It follows the entry road, stops at the yield line, and uses its LiDAR to measure how far away the circulating car is and how fast it is coming.
+It enters only when the gap gives it enough time to merge safely, then follows the human car at a safe distance that adapts to whatever that car does, and leaves at the exit.
+Instead of an end-to-end neural network, the car runs a readable state machine (approach, yield, merge, follow, exit) on top of camera line following and LiDAR tracking, so every decision can be explained and tested.
+The same decision code runs on the car, in a Python simulator and in a ROS 2 simulation bridge.
+
+<hr>
+
+## What We Promised
+### Must Have
+* Taped roundabout with one entrance and one exit
+* Autonomous lane following around the circle
+* Stops at the yield line when traffic is coming
+* Merges only into safe gaps, zero collisions
+* Follows at a safe distance, then exits
+
+### Nice to Have
+* Generative AI in the control loop: a vision-language model gives a go / wait second opinion at the yield line
+* Simulate the roundabout with other agents first, then transfer to the real car
+* Handle a car merging at the same time
+* Second entrance or exit
+
+<hr>
+
+## Accomplishments
+
+- Built a ROS 2 package (`roundabout_row`) that runs the whole roundabout behaviour on the course RoboCar: two camera detectors, LiDAR tracking and a right-of-way controller that drives the VESC through `/cmd_vel`
+- Gap acceptance from LiDAR: at the yield line every LiDAR point is converted to an angle around the ring centre, the circulating car is tracked across scans, and the car enters only when the time gap exceeds its measured clear time plus a margin
+- Adaptive following on the ring: speed = `min(cruise, (gap - 0.35 m) / headway)`, so the RoboCar slows and stops behind the human car
+- Dual-colour line following: separate entry/exit and roundabout steering lines with independent PID gains, plus colour-tape detection of the yield line and the exit mark
+- Live tuning GUIs for every camera threshold and region, saving straight into `config/roundabout.yaml`
+- Our own hardware launch with automatic USB port detection for the LD06 LiDAR and the VESC
+- A simulator of our exact scenario (one human-driven car, ray-cast LiDAR) that runs the same controller code, which covers our "simulate first" nice-to-have, and a ROS 2 bridge that runs the real node with no car
+- 74 automated tests that run without ROS
+
+<hr>
+
+## Challenges
+
+- The stock pyvesc library crashed on our VESC's firmware (6.5) while reading the firmware version, so we wrote our own VESC node with a safe version read
+- Camera topic names on the course Oak-D setup differed from older course code (`/camera/color/image_0`)
+- Colour thresholds for four different tapes changed with lighting, which led us to build the tuning GUIs
+- Our sparse LiDAR returns sometimes missed the car ahead, so lead detection needed a lower point threshold (`lead_min_points`)
+- Getting the merge and exit turns reliable took several rounds of tuning: forced merge steering, a motion-based exit timer and separate PID gains for the entry road and the ring
+- The LiDAR's ring-coordinate trick only holds while the car stands at the yield line, so the car always stops at the line before deciding
+
+<hr>
+
+## Final Project Videos
+
+*Click the thumbnails to open the media.*
+
+### Final Presentation Slides
+[Final presentation slides](LINK_TO_SLIDES)
+
+### Demo Video
+[Demo video](LINK_TO_DEMO_VIDEO)
+
+<hr>
+
+## Documentation
+
+The repository root is a ROS 2 package: clone it into a colcon workspace's `src/` folder.
+The sections below explain how the system works, how to run it without a car, and how to build, calibrate and run it on the RoboCar.
+
+### How it works
 
 The car runs five steps: APPROACH, YIELD, MERGE, FOLLOW, EXIT.
 This package detects separate colored steering lines for the entry/exit road and roundabout, steers from the active line, and decides the speed.
@@ -41,7 +122,7 @@ A car-wide corridor in front of the bumper forces a stop at 0.15 m.
 An optional hold-to-run topic stops the car within 0.5 s of being released.
 A learned go / wait model can be added, but it can only veto a go, never force one.
 
-## What is in the repo
+### What is in the repo
 
 | Path | What |
 |---|---|
@@ -52,11 +133,11 @@ A learned go / wait model can be added, but it can only veto a go, never force o
 | `config/` | `roundabout.yaml` (your track and car), `sim.yaml` |
 | `tools/train_gap_model.py` | Hindsight labels from logs at the yield line, then the go / wait classifier |
 | `waymax/find_roundabouts.py` | Optional: find real roundabout scenes in Waymo's dataset |
-| `test/` | 42 tests, no ROS needed |
+| `test/` | 74 tests, no ROS needed |
 
 The repository root is the ROS package, so you clone it straight into a workspace's `src/` folder.
 
-## Try it without a car
+### Try it without a car
 
 On a laptop:
 
@@ -81,9 +162,9 @@ ros2 topic pub --once /sim/human_speed std_msgs/msg/Float32 "{data: 1.6}"
 
 Every 5 seconds the sim bridge logs entries, collisions, how often the human car had to brake for the RoboCar, and whether the RoboCar got stuck in the ring.
 
-## On the car
+### On the car
 
-### 1. Build
+#### 1. Build
 
 Inside the course container (check the ROS version with `echo $ROS_DISTRO`; the code works on Foxy and Humble):
 
@@ -93,7 +174,7 @@ git clone https://github.com/yeylucas/roundabout-right-of-way.git roundabout_row
 cd ~/ros2_ws && colcon build --packages-select roundabout_row && source install/setup.bash
 ```
 
-### 2. Start the hardware, then the application
+#### 2. Start the hardware, then the application
 
 In one terminal, start the drivers:
 
@@ -129,7 +210,7 @@ in `config/roundabout.yaml` if your camera publishes elsewhere.
 package source root, as described below. Do not run `hardware.launch.py` alongside the course's
 `hardware_only.launch.py`; both open the camera and the VESC.
 
-## Calibrate before the first run
+### Calibrate before the first run
 
 Do these in order. Each takes a few minutes.
 
@@ -221,7 +302,7 @@ Do these in order. Each takes a few minutes.
    `ros2 topic pub -r 10 /roundabout/enable std_msgs/msg/Bool "{data: true}"`.
    Press Ctrl-C and the car stops within half a second.
 
-## Topics
+### Topics
 
 | Topic | Type | Direction | Meaning |
 |---|---|---|---|
@@ -244,14 +325,14 @@ Do these in order. Each takes a few minutes.
 
 Steering follows the course convention (positive = right), which is the opposite of the ROS default.
 
-## Test it on the floor
+### Test it on the floor
 
 Run each combination 5 times and record everything with `ros2 bag record -a`:
 human car slow or fast, arriving well before, just as, or after the RoboCar reaches the line, and stopping on the ring.
 Report collisions (must be 0), the closest distance between the cars, how often the human car had to brake for the RoboCar, and the average wait at the line.
 These are the same numbers the simulator prints.
 
-## The learned go / wait veto (optional)
+### The learned go / wait veto (optional)
 
 1. Set `observe_only: true` and `log_csv: /root/logs/run1.csv`, park at the yield line, and let the human car drive around for 10 minutes in every way you can think of.
 2. On a laptop: `python tools/train_gap_model.py logs/*.csv --t-clear 1.8 --out gap_model.json`.
@@ -260,28 +341,46 @@ These are the same numbers the simulator prints.
 
 The model only ever turns a GO into a WAIT.
 
-## Waymax (optional)
+### Waymax (optional)
 
 `waymax/find_roundabouts.py` searches Waymo's motion dataset for real roundabouts, so you can compare your threshold with what human drivers accept.
 It needs a free Waymo Open Dataset registration and runs in Colab.
 The car does not need it.
 
-## What has been verified
+### What has been verified
 
-- The 42 tests pass on Python 3.11 (`python -m pytest test`).
-- The Python simulator ran 20-minute sessions with a random human driver on all three exits: 0 collisions, 0 forced brakes, 0 stuck runs at a 0.5 s margin.
-  With the rule set far too tight, it does report collisions and forced brakes, so it catches unsafe behaviour.
-- The package builds with colcon on ROS 2 Humble, and `sim.launch.py` ran the real `right_of_way_node` against the simulated track over ROS topics: 9 entries in 2.5 minutes, 0 collisions.
-- Not verified yet: anything on the real car.
-  Topic names come from the course's 2023 packages, the LD06 angle convention depends on its driver (step 2 of the calibration checks it), and every number in `config/roundabout.yaml` is an example to replace with your own measurements.
+- All 74 offline tests pass (`python -m pytest test`).
+- The Python simulator ran 20-minute sessions with a random human driver on all three exits: 0 collisions, 0 forced brakes and 0 stuck runs at a 0.5 s margin.
+  With the gap rule set far too tight it reports collisions and forced brakes, so it catches unsafe behaviour.
+- The package builds with colcon on ROS 2 Humble, and `sim.launch.py` ran the real `right_of_way_node` against the simulated track over ROS topics.
+- On the RoboCar, `config/roundabout.yaml` holds the values we tuned on our track: camera topic, tape and line colours, PID gains, headway and exit steering.
+  On a different track or car, repeat the calibration above.
 
-## Limits
+### Limits
 
 - The ring-coordinate trick needs the car standing at the yield line, so by default it always stops there before deciding.
   `rolling_entry: true` skips the stop, but only if you add a way to keep the LiDAR transform valid while moving.
 - The simulator moves the car along a fixed path: it tests decisions and speeds, not steering.
 - Merge and exit distances come from the speed the car was commanded, not from wheel odometry.
 - One human car is assumed. A second circulating car is detected and respected, but the speed estimate follows only the nearest one.
+
+## Acknowledgements
+
+Special thank you to Professor Silberman and the TAs for facilitating this course!
+
+README.md format, reference to [148sp26-spring-2026-final-project-team-4](https://github.com/UCSD-Silberman-Classes-and-Projects/148sp26-spring-2026-final-project-team-4)
+
+<hr>
+
+## Contacts
+
+* Ethan Modigh
+* Ryan Teck
+* Gabriel Guan
+* Richard Kim
+* Lucas Yeykelis
+
+<hr>
 
 ## License
 
