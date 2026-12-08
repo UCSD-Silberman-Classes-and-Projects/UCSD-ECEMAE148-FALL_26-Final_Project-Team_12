@@ -73,11 +73,17 @@ The same decision code runs on the car, in a Python simulator and in a ROS 2 sim
 
 
 ### Final Presentation Slides
-[Final presentation slides](LINK_TO_SLIDES)
+[Final presentation slides](https://docs.google.com/presentation/d/1URaxjLUWO90O-gAEiI660783S0MUAgmaf9z5V8RaRIE/edit?usp=sharing)
 
 ### Demo Video
 [Demo video](LINK_TO_DEMO_VIDEO)
 
+
+## Documentation
+
+- [Full documentation](docs/documentation.md): how the system works, running it without a car, building, calibrating and running it on the RoboCar, ROS topics, the learned go / wait veto, and what has been verified.
+
+<hr>
 
 ## Acknowledgements
 
