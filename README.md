@@ -83,7 +83,3 @@ The same decision code runs on the car, in a Python simulator and in a ROS 2 sim
 
 Special thank you to Professor Silberman and the TAs for facilitating this course!
 
-
-## License
-
-MIT
