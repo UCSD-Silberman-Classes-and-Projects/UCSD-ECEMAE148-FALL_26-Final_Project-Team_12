@@ -87,5 +87,5 @@ The same decision code runs on the car, in a Python simulator and in a ROS 2 sim
 
 ## Acknowledgements
 
-Special thank you to Professor Silberman and the TAs for facilitating this course!
+Special thank you to Professor Jack Silberman and the TAs Evan Chou and Richard Thatcher for your guidance, reliable help, hardware support, and for facilitating this course!
 
