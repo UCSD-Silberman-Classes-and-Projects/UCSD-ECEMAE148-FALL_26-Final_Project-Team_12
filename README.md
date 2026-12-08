@@ -23,7 +23,7 @@ Lucas Yeykelis - DSC
 Our RoboCar shares a taped single-lane roundabout with a human-driven RC car and negotiates right-of-way on its own.
 It follows the entry road, stops at the yield line, and uses its LiDAR to measure how far away the circulating car is and how fast it is coming.
 It enters only when the gap gives it enough time to merge safely, then follows the human car at a safe distance that adapts to whatever that car does, and leaves at the exit.
-Instead of an end-to-end neural network, the car runs a readable state machine (approach, yield, merge, follow, exit) on top of camera line following and LiDAR tracking, so every decision can be explained and tested.
+The car runs a readable state machine (approach, yield, merge, follow, exit) on top of camera line following and LiDAR tracking, so every decision can be explained and tested.
 The same decision code runs on the car, in a Python simulator and in a ROS 2 simulation bridge.
 
 <hr>
